@@ -1,0 +1,1940 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Lightbulb,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Volume2,
+  X,
+} from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import type { User } from "@supabase/supabase-js";
+import Navbar from "../components/Navbar";
+import StudentAuthPanel from "../components/StudentAuthPanel";
+import SubscribeInviteCard from "../components/SubscribeInviteCard";
+import {
+  DEFAULT_CHAT,
+  type ChatChoice,
+  type ChatContent,
+  type ChatNode,
+  type LessonData,
+} from "../data/curriculum";
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  type AccessDecisionReason,
+  type PlatformAccessSettings,
+  type StudentProfileRecord,
+} from "../lib/accessControl";
+import {
+  deleteLessonProgress,
+  fetchCurrentUserProfile,
+  fetchLessonById,
+  fetchLessonProgress,
+  fetchPlatformAccessSettings,
+  getAuthenticatedUser,
+  supabase,
+  upsertLessonProgress,
+} from "../lib/supabase";
+import { normalizeLessonData } from "../lib/lessonValidator";
+import { downloadLessonWorksheetPdf, extractLessonPdfData } from "../lib/lessonPdf";
+import { buildLessonPath, getLessonSlug } from "../lib/lessonSlug";
+
+interface RenderedMessage {
+  id: string;
+  sender: "teacher" | "student";
+  content?: ChatContent;
+  studentText?: string;
+  time: string;
+  status?: "sent" | "delivered" | "read";
+  isError?: boolean;
+}
+
+type SideTab = "notes" | "worksheet" | "json";
+
+const getCurrentTime = () =>
+  new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const playSound = (type: "pop" | "success" | "error") => {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === "pop") {
+      osc.frequency.setValueAtTime(580, ctx.currentTime);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.09);
+    } else if (type === "success") {
+      osc.frequency.setValueAtTime(700, ctx.currentTime);
+      osc.frequency.setValueAtTime(1050, ctx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.28);
+    } else {
+      osc.frequency.setValueAtTime(260, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    }
+  } catch {
+    // Audio playback blocked by browser policy
+  }
+};
+
+export default function LessonPrototype() {
+  const { moduleCode, lessonId } = useParams();
+  const [lesson, setLesson] = useState<LessonData>(DEFAULT_CHAT);
+  const [resolvedLessonId, setResolvedLessonId] = useState<string | null>(null);
+  const [isLessonLoaded, setIsLessonLoaded] = useState(false);
+
+  const activeLessonKey = resolvedLessonId || lessonId || moduleCode || "default-lesson";
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(null);
+  const [platformSettings, setPlatformSettings] = useState<PlatformAccessSettings>(
+    DEFAULT_PLATFORM_SETTINGS
+  );
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [lessonNotFound, setLessonNotFound] = useState(false);
+  const [accessReason, setAccessReason] = useState<AccessDecisionReason>("paid_required");
+  const [deniedLessonTitle, setDeniedLessonTitle] = useState<string | undefined>(undefined);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [dbTableMissing, setDbTableMissing] = useState(false);
+
+  const [currentNodeIdx, setCurrentNodeIdx] = useState(0);
+  const [chatHistory, setChatHistory] = useState<RenderedMessage[]>([]);
+  const [aiStatus, setAiStatus] = useState<"online" | "thinking" | "typing">("online");
+  const [showChoices, setShowChoices] = useState(false);
+  const [score, setScore] = useState(0);
+  const [attemptsOnCurrentQuiz, setAttemptsOnCurrentQuiz] = useState(0);
+  const [pinnedMessages, setPinnedMessages] = useState<string[]>([]);
+  const [inputAnswer, setInputAnswer] = useState("");
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [progressRestored, setProgressRestored] = useState(false);
+
+  // Interactive widget states
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [activeSideTab, setActiveSideTab] = useState<SideTab>("notes");
+  const [showQuickGuide, setShowQuickGuide] = useState(true);
+  const [flippedVocab, setFlippedVocab] = useState<Record<string, boolean>>({});
+  const [revealedCalcSteps, setRevealedCalcSteps] = useState<Record<string, number>>({});
+  const [highlightedCorrectChoice, setHighlightedCorrectChoice] = useState<string | null>(null);
+  const [revealedCards, setRevealedCards] = useState<Record<string, boolean>>({});
+  const [filledBlanks, setFilledBlanks] = useState<Record<string, string>>({});
+  const [confidenceVotes, setConfidenceVotes] = useState<Record<string, string>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  // PDF & JSON Editor states
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const [jsonText, setJsonText] = useState(() => JSON.stringify(DEFAULT_CHAT, null, 2));
+  const [jsonError, setJsonError] = useState("");
+  const [jsonSuccess, setJsonSuccess] = useState("");
+  const [copiedJson, setCopiedJson] = useState(false);
+
+  const sessionIdRef = useRef(0);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const currentNode = lesson.nodes[currentNodeIdx];
+  const isEnded = currentNode?.type === "end";
+  const isInputQuiz = currentNode?.type === "input_quiz";
+  const progressPercent = Math.round(
+    ((currentNodeIdx + 1) / Math.max(lesson.nodes.length, 1)) * 100
+  );
+
+  const pinnedTeacherMessages = useMemo(
+    () =>
+      chatHistory.filter(
+        (msg) => msg.sender === "teacher" && pinnedMessages.includes(msg.id)
+      ),
+    [chatHistory, pinnedMessages]
+  );
+
+  const worksheetData = useMemo(() => extractLessonPdfData(lesson), [lesson]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chatHistory.length, aiStatus, showChoices]);
+
+  const handleSpeakFrenchText = (text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const cleanText = text.trim();
+    if (!cleanText) return;
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((voice) => voice.lang.toLowerCase().startsWith("fr")) ??
+      voices.find((voice) => voice.lang.toLowerCase().includes("fr"));
+
+    if (preferredVoice) utterance.voice = preferredVoice;
+    utterance.lang = "fr-FR";
+    utterance.rate = 0.96;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const togglePinMessage = (messageId: string) => {
+    setPinnedMessages((prev) =>
+      prev.includes(messageId)
+        ? prev.filter((id) => id !== messageId)
+        : [...prev, messageId]
+    );
+  };
+
+  const resolveNextNodeIndex = (fallbackIndex: number, selectedChoice?: ChatChoice) => {
+    if (selectedChoice?.nextNodeId) {
+      const targetIndex = lesson.nodes.findIndex(
+        (node) => node.id === selectedChoice.nextNodeId
+      );
+      return targetIndex >= 0 ? targetIndex : fallbackIndex;
+    }
+    return fallbackIndex;
+  };
+
+  // Load lesson data + access decision (re-runs when auth user changes)
+  useEffect(() => {
+    if (!authChecked) return;
+    let active = true;
+    const loadLesson = async () => {
+      setIsLessonLoaded(false);
+      setIsHydrated(false);
+      setAccessDenied(false);
+      setLessonNotFound(false);
+      setResolvedLessonId(null);
+
+      const [profileRes, settingsRes] = await Promise.all([
+        fetchCurrentUserProfile(),
+        fetchPlatformAccessSettings(),
+      ]);
+      if (!active) return;
+      setUserProfile(profileRes.profile);
+      setPlatformSettings(settingsRes.settings);
+
+      if (!lessonId) {
+        setLessonNotFound(true);
+        setIsLessonLoaded(true);
+        return;
+      }
+
+      const result = await fetchLessonById(moduleCode, lessonId);
+      if (!active) return;
+
+      if (result.lessonId) {
+        setResolvedLessonId(result.lessonId);
+      }
+
+      if (result.accessDenied) {
+        setAccessDenied(true);
+        setAccessReason(result.accessReason ?? "paid_required");
+        setDeniedLessonTitle(result.lessonTitle);
+        if (moduleCode && result.lessonTitle) {
+          const canonicalPath = buildLessonPath(moduleCode, {
+            id: result.lessonId || lessonId,
+            title: result.lessonTitle,
+          });
+          if (window.location.pathname !== canonicalPath) {
+            window.history.replaceState(null, "", canonicalPath);
+          }
+        }
+        setIsLessonLoaded(true);
+        return;
+      }
+
+      if (result.lesson) {
+        try {
+          const normalized = normalizeLessonData(result.lesson);
+          setLesson(normalized);
+          setJsonText(JSON.stringify(normalized, null, 2));
+          if (moduleCode && normalized.title) {
+            const canonicalPath = buildLessonPath(moduleCode, {
+              id: result.lessonId || lessonId,
+              title: normalized.title,
+            });
+            if (window.location.pathname !== canonicalPath) {
+              window.history.replaceState(null, "", canonicalPath);
+            }
+          }
+        } catch {
+          setLessonNotFound(true);
+        }
+      } else {
+        setLessonNotFound(true);
+      }
+      setIsLessonLoaded(true);
+    };
+
+    void loadLesson();
+    return () => {
+      active = false;
+    };
+  }, [lessonId, moduleCode, authChecked, authUser?.id]);
+
+  // Check Supabase auth user
+  useEffect(() => {
+    let active = true;
+    void getAuthenticatedUser().then((user) => {
+      if (!active) return;
+      setAuthUser(user);
+      setAuthChecked(true);
+    });
+
+    if (!supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setAuthUser(nextSession?.user ?? null);
+      setAuthChecked(true);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // Hydrate saved progress from Supabase DB
+  useEffect(() => {
+    if (!isLessonLoaded || !authChecked) return;
+    if (accessDenied || lessonNotFound) {
+      setIsHydrated(true);
+      return;
+    }
+    let active = true;
+
+    const hydrateFromDatabase = async () => {
+      if (!authUser) {
+        if (!active) return;
+        setProgressRestored(false);
+        setIsHydrated(true);
+        return;
+      }
+
+      const res = await fetchLessonProgress(activeLessonKey);
+      if (!active) return;
+
+      if (res.tableMissing) {
+        setDbTableMissing(true);
+      }
+
+      const record = res.record;
+      if (record && Array.isArray(record.chat_history) && record.chat_history.length > 0) {
+        const restoredChat = record.chat_history as RenderedMessage[];
+        setChatHistory(restoredChat);
+        const safeIdx = Math.min(
+          Math.max(record.current_node_idx ?? 0, 0),
+          Math.max(lesson.nodes.length - 1, 0)
+        );
+        setCurrentNodeIdx(safeIdx);
+        setScore(record.score ?? 0);
+        setPinnedMessages(record.pinned_messages ?? []);
+        setShowChoices(lesson.nodes[safeIdx]?.type !== "end");
+        setProgressRestored(true);
+        setIsHydrated(true);
+        return;
+      }
+
+      if (chatHistory.length > 0) {
+        setProgressRestored(true);
+        setIsHydrated(true);
+        return;
+      }
+
+      setProgressRestored(false);
+      setIsHydrated(true);
+    };
+
+    void hydrateFromDatabase();
+    return () => {
+      active = false;
+    };
+  }, [isLessonLoaded, authChecked, authUser?.id, activeLessonKey]);
+
+  // Debounced sync to Supabase DB whenever progress updates
+  useEffect(() => {
+    if (!isHydrated || !authUser || accessDenied || lessonNotFound || chatHistory.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      void upsertLessonProgress({
+        lesson_id: activeLessonKey,
+        module_code: moduleCode || lesson.module || "M104",
+        current_node_idx: currentNodeIdx,
+        score,
+        completed: Boolean(isEnded),
+        pinned_messages: pinnedMessages,
+        chat_history: chatHistory,
+      }).then((res) => {
+        if (res.tableMissing) {
+          setDbTableMissing(true);
+        }
+      });
+    }, 550);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    currentNodeIdx,
+    chatHistory,
+    score,
+    pinnedMessages,
+    isEnded,
+    isHydrated,
+    authUser,
+    activeLessonKey,
+    moduleCode,
+    lesson.module,
+  ]);
+
+  const runNodeMessages = async (node: ChatNode, activeSessionId: number) => {
+    if (!node) return;
+    setShowChoices(false);
+    setAttemptsOnCurrentQuiz(0);
+
+    setChatHistory((prev) =>
+      prev.map((msg, idx) =>
+        idx === prev.length - 1 && msg.sender === "student"
+          ? { ...msg, status: "read" }
+          : msg
+      )
+    );
+
+    setAiStatus("thinking");
+    await sleep(300);
+    if (sessionIdRef.current !== activeSessionId) return;
+
+    for (let i = 0; i < node.messages.length; i++) {
+      if (sessionIdRef.current !== activeSessionId) return;
+      const msg = node.messages[i];
+
+      setAiStatus("typing");
+      const textLen = (msg.darija?.length || 0) + (msg.fr?.length || 0);
+      const hasRichBlock = Boolean(
+        msg.table || msg.comparison || msg.vocab || msg.example || msg.steps
+      );
+      const delay = hasRichBlock ? 750 : Math.min(Math.max(450, textLen * 9), 1200);
+
+      await sleep(delay);
+      if (sessionIdRef.current !== activeSessionId) return;
+
+      setAiStatus("online");
+      playSound("pop");
+
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          id: `${activeSessionId}-${node.id}-${i}`,
+          sender: "teacher",
+          content: msg,
+          time: getCurrentTime(),
+        },
+      ]);
+
+      if (i < node.messages.length - 1) {
+        await sleep(220);
+      }
+    }
+
+    if (sessionIdRef.current !== activeSessionId) return;
+
+    if (node.type !== "end") {
+      await sleep(160);
+      if (sessionIdRef.current === activeSessionId) {
+        setShowChoices(true);
+      }
+    } else {
+      playSound("success");
+    }
+  };
+
+  useEffect(() => {
+    if (!isHydrated || accessDenied || lessonNotFound) return;
+
+    if (progressRestored) {
+      return;
+    }
+
+    sessionIdRef.current += 1;
+    const currentSession = sessionIdRef.current;
+
+    setChatHistory([]);
+    setCurrentNodeIdx(0);
+    setScore(0);
+    setPinnedMessages([]);
+    setShowChoices(false);
+    setInputAnswer("");
+
+    if (lesson.nodes.length > 0) {
+      void runNodeMessages(lesson.nodes[0], currentSession);
+    }
+
+    return () => {
+      sessionIdRef.current += 1;
+    };
+  }, [lesson, isHydrated, progressRestored]);
+
+  const handleRestartLesson = () => {
+    sessionIdRef.current += 1;
+    const newSession = sessionIdRef.current;
+
+    if (authUser) {
+      void deleteLessonProgress(activeLessonKey);
+    }
+
+    setProgressRestored(false);
+    setChatHistory([]);
+    setCurrentNodeIdx(0);
+    setScore(0);
+    setAttemptsOnCurrentQuiz(0);
+    setInputAnswer("");
+    setShowChoices(false);
+    setFlippedVocab({});
+    setRevealedCalcSteps({});
+    setRevealedCards({});
+    setFilledBlanks({});
+    setConfidenceVotes({});
+    setHighlightedCorrectChoice(null);
+
+    if (lesson.nodes.length > 0) {
+      void runNodeMessages(lesson.nodes[0], newSession);
+    }
+  };
+
+  const handleStudentReply = async (choice: ChatChoice) => {
+    if (!currentNode) return;
+    const activeSessionId = sessionIdRef.current;
+    const correctChoiceText =
+      currentNode.choices?.find((item) => item.isCorrect)?.text ?? null;
+
+    if (correctChoiceText && choice.isCorrect) {
+      setHighlightedCorrectChoice(correctChoiceText);
+    }
+
+    setShowChoices(false);
+    setInputAnswer("");
+    playSound("pop");
+
+    setChatHistory((prev) => [
+      ...prev,
+      {
+        id: `stu-${Date.now()}`,
+        sender: "student",
+        studentText: choice.text,
+        time: getCurrentTime(),
+        status: "sent",
+      },
+    ]);
+
+    await sleep(200);
+    if (sessionIdRef.current !== activeSessionId) return;
+
+    setChatHistory((prev) =>
+      prev.map((msg, idx) =>
+        idx === prev.length - 1 ? { ...msg, status: "delivered" } : msg
+      )
+    );
+
+    if (currentNode.type === "quiz" && choice.isCorrect === false) {
+      setAttemptsOnCurrentQuiz((prev) => prev + 1);
+      await sleep(200);
+      if (sessionIdRef.current !== activeSessionId) return;
+
+      setChatHistory((prev) =>
+        prev.map((msg, idx) =>
+          idx === prev.length - 1 ? { ...msg, status: "read" } : msg
+        )
+      );
+
+      setAiStatus("typing");
+      await sleep(700);
+      if (sessionIdRef.current !== activeSessionId) return;
+
+      setAiStatus("online");
+      playSound("error");
+
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          id: `wrong-${Date.now()}`,
+          sender: "teacher",
+          content: {
+            important:
+              currentNode.wrong_feedback || "إجابة غير صحيحة، ركز مزيان وعاود جرب!",
+          },
+          time: getCurrentTime(),
+          isError: true,
+        },
+      ]);
+
+      await sleep(250);
+      if (sessionIdRef.current === activeSessionId) {
+        setShowChoices(true);
+      }
+      return;
+    }
+
+    if (currentNode.type === "quiz" && attemptsOnCurrentQuiz === 0 && choice.isCorrect) {
+      setScore((prev) => prev + 10);
+      playSound("success");
+    }
+
+    window.setTimeout(() => {
+      setHighlightedCorrectChoice(null);
+    }, 600);
+
+    const nextIdx = resolveNextNodeIndex(currentNodeIdx + 1, choice);
+    if (nextIdx < lesson.nodes.length) {
+      setCurrentNodeIdx(nextIdx);
+      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId);
+    }
+  };
+
+  const handleInputQuizSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!currentNode || currentNode.type !== "input_quiz") return;
+
+    const expectedValue = currentNode.expected_answer;
+    const typedValue = inputAnswer.trim();
+    if (!typedValue || expectedValue === undefined) return;
+
+    const normalizedTyped = typedValue.replace(/\s+/g, "").replace(",", ".");
+    const isCorrect =
+      typeof expectedValue === "number"
+        ? Number(normalizedTyped) === expectedValue
+        : typedValue.toLowerCase() === String(expectedValue).trim().toLowerCase();
+
+    const activeSessionId = sessionIdRef.current;
+    setShowChoices(false);
+
+    setChatHistory((prev) => [
+      ...prev,
+      {
+        id: `stu-input-${Date.now()}`,
+        sender: "student",
+        studentText: typedValue,
+        time: getCurrentTime(),
+        status: "sent",
+      },
+    ]);
+
+    await sleep(200);
+    if (sessionIdRef.current !== activeSessionId) return;
+
+    setChatHistory((prev) =>
+      prev.map((msg, idx) =>
+        idx === prev.length - 1 ? { ...msg, status: "delivered" } : msg
+      )
+    );
+
+    if (!isCorrect) {
+      setAttemptsOnCurrentQuiz((prev) => prev + 1);
+      setAiStatus("typing");
+      await sleep(700);
+      if (sessionIdRef.current !== activeSessionId) return;
+
+      setAiStatus("online");
+      playSound("error");
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          id: `wrong-input-${Date.now()}`,
+          sender: "teacher",
+          content: {
+            important:
+              currentNode.wrong_feedback || "الإجابة غير صحيحة، حاول مرة أخرى!",
+          },
+          time: getCurrentTime(),
+          isError: true,
+        },
+      ]);
+      setInputAnswer("");
+      setShowChoices(true);
+      return;
+    }
+
+    if (attemptsOnCurrentQuiz === 0) {
+      setScore((prev) => prev + 10);
+    }
+    setInputAnswer("");
+    playSound("success");
+
+    const nextIdx = resolveNextNodeIndex(currentNodeIdx + 1, {
+      text: "",
+      isCorrect: true,
+    });
+    if (nextIdx < lesson.nodes.length) {
+      setCurrentNodeIdx(nextIdx);
+      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId);
+    }
+  };
+
+  const handleDownloadWorksheet = async () => {
+    setIsDownloading(true);
+    setDownloadError("");
+    try {
+      await downloadLessonWorksheetPdf(
+        lesson,
+        moduleCode || lesson.module,
+        getLessonSlug({ id: activeLessonKey, title: lesson.title })
+      );
+    } catch {
+      setDownloadError("تعذر إنشاء ملف PDF حالياً. جرب مرة أخرى.");
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleJsonCopy = async () => {
+    if (!jsonText) return;
+    try {
+      await navigator.clipboard.writeText(jsonText);
+      setCopiedJson(true);
+      window.setTimeout(() => setCopiedJson(false), 1800);
+    } catch {
+      setJsonError("تعذر النسخ إلى الحافظة.");
+    }
+  };
+
+  const handleJsonParse = () => {
+    setJsonSuccess("");
+    setJsonError("");
+    try {
+      normalizeLessonData(JSON.parse(jsonText));
+      setJsonSuccess("بنية JSON صالحة وجاهزة للتطبيق.");
+    } catch (error) {
+      setJsonError(error instanceof Error ? error.message : "خطأ في صيغة JSON");
+    }
+  };
+
+  const handleApplyJson = () => {
+    setJsonSuccess("");
+    setJsonError("");
+    try {
+      const normalized = normalizeLessonData(JSON.parse(jsonText));
+      sessionIdRef.current += 1;
+      if (authUser) {
+        void deleteLessonProgress(activeLessonKey);
+      }
+      setProgressRestored(false);
+      setChatHistory([]);
+      setCurrentNodeIdx(0);
+      setScore(0);
+      setAttemptsOnCurrentQuiz(0);
+      setShowChoices(false);
+      setPinnedMessages([]);
+      setInputAnswer("");
+      setFlippedVocab({});
+      setRevealedCalcSteps({});
+      setRevealedCards({});
+      setFilledBlanks({});
+      setConfidenceVotes({});
+      setLesson(normalized);
+      setJsonText(JSON.stringify(normalized, null, 2));
+      setJsonSuccess("تم تطبيق التعديلات على الدرس بنجاح.");
+      setIsSidebarOpen(false);
+    } catch (error) {
+      setJsonError(
+        error instanceof Error
+          ? error.message
+          : "فشل تطبيق JSON. تأكد من صحة الصيغة."
+      );
+    }
+  };
+
+  const renderMessageContent = (msgId: string, content?: ChatContent, isError?: boolean) => {
+    if (!content) return null;
+
+    if (isError && content.important) {
+      return (
+        <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm font-semibold text-red-800">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-600" />
+          <div>
+            <p className="text-xs font-extrabold text-red-700">تصحيح وتوجيه</p>
+            <p className="mt-0.5 leading-6">{content.important}</p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        {content.fr && (
+          <div className="flex items-start justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <p dir="ltr" className="text-left text-sm font-bold leading-6 text-blue-900">
+              {content.fr}
+            </p>
+            <button
+              type="button"
+              onClick={() => handleSpeakFrenchText(content.fr!)}
+              title="استمع للنطق بالفرنسية"
+              aria-label="نطق الجملة الفرنسية"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700"
+            >
+              <Volume2 size={15} />
+            </button>
+          </div>
+        )}
+
+        {content.darija && (
+          <p className="text-sm leading-7 text-slate-800">{content.darija}</p>
+        )}
+
+        {content.imageUrl && (
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            {!brokenImages[msgId] ? (
+              <img
+                src={content.imageUrl}
+                alt={content.imageCaption || "رسم توضيحي للدرس"}
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setBrokenImages((prev) => ({ ...prev, [msgId]: true }))
+                }
+                className="max-h-60 w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-36 flex-col items-center justify-center bg-slate-100 p-4 text-center text-slate-500">
+                <BookOpen size={28} className="mb-2 text-emerald-700" />
+                <span className="text-xs font-bold">
+                  {content.imageCaption || "توازن الحصيلة المحاسبية"}
+                </span>
+              </div>
+            )}
+            {content.imageCaption && (
+              <p className="border-t border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
+                {content.imageCaption}
+              </p>
+            )}
+          </div>
+        )}
+
+        {content.formula && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+            {content.formula.title && (
+              <p className="text-xs font-extrabold text-blue-900">
+                {content.formula.title}
+              </p>
+            )}
+            <p
+              dir="ltr"
+              className="mt-2 rounded-lg bg-white px-3 py-2.5 text-center font-mono-num text-base font-bold text-slate-900"
+            >
+              {content.formula.equation}
+            </p>
+            {content.formula.note_darija && (
+              <p className="mt-2 text-xs leading-6 text-slate-700">
+                {content.formula.note_darija}
+              </p>
+            )}
+          </div>
+        )}
+
+        {content.vocab && (
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-slate-500">
+              مصطلحات أساسية (اضغط على البطاقة لكشف الشرح):
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {content.vocab.map((item, i) => {
+                const key = `${msgId}-vocab-${i}`;
+                const isFlipped = Boolean(flippedVocab[key]);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      setFlippedVocab((prev) => ({ ...prev, [key]: !prev[key] }))
+                    }
+                    className={`rounded-xl border p-3 text-right transition-colors ${
+                      isFlipped
+                        ? "border-emerald-300 bg-emerald-50/70"
+                        : "border-slate-200 bg-slate-50 hover:border-emerald-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span dir="ltr" className="text-sm font-extrabold text-blue-900">
+                        {item.fr}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-700">
+                        {isFlipped ? "إخفاء" : "الشرح"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-bold text-slate-800">{item.ar}</p>
+                    {isFlipped && item.hint && (
+                      <p className="mt-1.5 border-t border-emerald-200/70 pt-1.5 text-xs leading-5 text-slate-600">
+                        {item.hint}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {content.comparison && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <p className="text-xs font-extrabold text-emerald-800">
+                {content.comparison.leftTitle}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-xs leading-6 text-slate-700">
+                {content.comparison.leftItems.map((item, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span className="text-emerald-600" aria-hidden="true">
+                      •
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5">
+              <p className="text-xs font-extrabold text-blue-900">
+                {content.comparison.rightTitle}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-xs leading-6 text-slate-700">
+                {content.comparison.rightItems.map((item, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span className="text-blue-700" aria-hidden="true">
+                      •
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {content.table && (
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            {content.table.title && (
+              <div className="border-b border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-extrabold text-slate-800">
+                {content.table.title}
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table dir="ltr" className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700">
+                    {content.table.headers.map((header, i) => (
+                      <th
+                        key={i}
+                        className="border-b border-slate-200 px-3 py-2 font-bold"
+                      >
+                        {header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {content.table.rows.map((row, i) => {
+                    const isTotalRow = i === content.table!.rows.length - 1;
+                    return (
+                      <tr
+                        key={i}
+                        className={
+                          isTotalRow
+                            ? "bg-emerald-50/70 font-extrabold text-emerald-950"
+                            : "bg-white text-slate-700"
+                        }
+                      >
+                        {row.map((cell, j) => (
+                          <td
+                            key={j}
+                            className="border-t border-slate-100 px-3 py-2 tabular-nums"
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {content.steps && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-xs font-extrabold text-slate-900">
+              {content.steps.title}
+            </p>
+            <ol className="mt-2.5 space-y-2">
+              {content.steps.items.map((step, i) => (
+                <li key={i} className="flex items-start gap-2.5 text-xs leading-6 text-slate-700">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-600 font-mono-num text-[11px] font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {content.example && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+            <p className="text-xs font-extrabold text-emerald-900">
+              {content.example.title}
+            </p>
+            <p className="mt-1.5 text-xs leading-6 text-slate-700">
+              {content.example.scenario}
+            </p>
+            {content.example.solution && (
+              <p className="mt-2.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold leading-6 text-emerald-900">
+                الحل: {content.example.solution}
+              </p>
+            )}
+          </div>
+        )}
+
+        {content.important && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+            <Lightbulb size={17} className="mt-0.5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-extrabold">معلومة مهمة</p>
+              <p className="mt-0.5 leading-6">{content.important}</p>
+            </div>
+          </div>
+        )}
+
+        {content.trap && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-950">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0 text-red-600" />
+            <div>
+              <p className="font-extrabold">انتبه فـ الامتحان</p>
+              <p className="mt-0.5 leading-6">{content.trap}</p>
+            </div>
+          </div>
+        )}
+
+        {content.calculationMatrix && (() => {
+          const calcKey = `${msgId}-calc`;
+          const totalSteps = content.calculationMatrix.steps.length;
+          const visibleCount = revealedCalcSteps[calcKey] ?? 1;
+          const allShown = visibleCount >= totalSteps;
+
+          return (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-slate-900">
+                  {content.calculationMatrix.title}
+                </p>
+                {!allShown && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevealedCalcSteps((prev) => ({
+                        ...prev,
+                        [calcKey]: Math.min((prev[calcKey] ?? 1) + 1, totalSteps),
+                      }))
+                    }
+                    className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700"
+                  >
+                    اكشف الخطوة التالية
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {content.calculationMatrix.steps.slice(0, visibleCount).map((s, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="text-slate-700">{s.label}</span>
+                    <span dir="ltr" className="font-mono-num font-bold text-slate-900">
+                      {s.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {allShown && (
+                <div
+                  dir="ltr"
+                  className="mt-2.5 rounded-lg bg-emerald-600 px-3 py-2 text-center font-mono-num text-xs font-bold text-white"
+                >
+                  {content.calculationMatrix.finalResult}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {content.matching && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="mb-2.5 text-xs font-extrabold text-slate-900">
+              {content.matching.title}
+            </p>
+            <div className="space-y-2">
+              {content.matching.pairs.map((pair, i) => (
+                <div key={i} className="grid grid-cols-2 gap-2 text-xs">
+                  <div
+                    dir="ltr"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-bold text-blue-900"
+                  >
+                    {pair.left}
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-900">
+                    {pair.right}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {content.roleplay && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+            <p className="font-extrabold text-slate-900">تمثيل دور مهني</p>
+            <p className="mt-1 leading-6 text-slate-700">{content.roleplay.scenario}</p>
+            <p className="mt-2 font-bold text-emerald-800">
+              المطلوب: {content.roleplay.task}
+            </p>
+          </div>
+        )}
+
+        {content.analogy && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+            <p className="font-extrabold text-slate-900">تشبيه من الواقع</p>
+            <p className="mt-1 leading-6 text-slate-700">{content.analogy.realWorld}</p>
+            <p className="mt-2 font-bold text-blue-900">
+              الرابط المحاسبي: {content.analogy.connection}
+            </p>
+          </div>
+        )}
+
+        {content.fillBlanks && (() => {
+          const blankKey = `${msgId}-blank`;
+          const selected = filledBlanks[blankKey];
+          const isCorrect = selected === content.fillBlanks.correctAnswer;
+
+          return (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="mb-2 text-xs font-extrabold text-slate-900">
+                أكمل الفراغ بالكلمة المناسبة:
+              </p>
+              <p className="rounded-lg bg-white p-3 text-xs leading-7 text-slate-800">
+                {content.fillBlanks.sentenceParts.map((part, idx) =>
+                  part === "___" ? (
+                    <span
+                      key={idx}
+                      className={`mx-1 inline-block rounded px-2 py-0.5 font-bold ${
+                        selected
+                          ? isCorrect
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                          : "border border-dashed border-slate-400 bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {selected || "......"}
+                    </span>
+                  ) : (
+                    <span key={idx}>{part}</span>
+                  )
+                )}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {content.fillBlanks.options.map((opt) => {
+                  const chosen = selected === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        setFilledBlanks((prev) => ({ ...prev, [blankKey]: opt }));
+                        playSound(
+                          opt === content.fillBlanks!.correctAnswer ? "success" : "error"
+                        );
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        chosen
+                          ? opt === content.fillBlanks!.correctAnswer
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-red-600 bg-red-600 text-white"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {selected && (
+                <p
+                  className={`mt-2.5 text-xs font-bold ${
+                    isCorrect ? "text-emerald-700" : "text-red-700"
+                  }`}
+                >
+                  {isCorrect
+                    ? content.fillBlanks.successMsg || "إجابة صحيحة!"
+                    : "حاول اختيار عبارة أخرى."}
+                </p>
+              )}
+            </div>
+          );
+        })()}
+
+        {content.revealCard && (() => {
+          const revealKey = `${msgId}-reveal`;
+          const isRevealed = Boolean(revealedCards[revealKey]);
+          return (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    {content.revealCard.question}
+                  </p>
+                  {content.revealCard.hintMsg && !isRevealed && (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      تلميح: {content.revealCard.hintMsg}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevealedCards((prev) => ({ ...prev, [revealKey]: !prev[revealKey] }))
+                  }
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700"
+                >
+                  {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                  {isRevealed ? "إخفاء" : "كشف الجواب"}
+                </button>
+              </div>
+              {isRevealed && (
+                <p className="mt-3 rounded-lg border border-emerald-200 bg-white p-3 text-xs leading-6 text-slate-800">
+                  {content.revealCard.hiddenAnswer}
+                </p>
+              )}
+            </div>
+          );
+        })()}
+
+        {content.chatMockup && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="mb-3 text-xs font-extrabold text-slate-900">
+              {content.chatMockup.title}
+            </p>
+            <div className="space-y-2">
+              {content.chatMockup.messages.map((m, i) => (
+                <div
+                  key={i}
+                  className={`max-w-[88%] rounded-xl px-3 py-2 text-xs ${
+                    m.sender === "owner"
+                      ? "mr-auto bg-emerald-600 text-white"
+                      : "border border-slate-200 bg-white text-slate-800"
+                  }`}
+                >
+                  <p className="leading-5">{m.text}</p>
+                  {m.time && (
+                    <p
+                      className={`mt-1 text-[10px] tabular-nums ${
+                        m.sender === "owner" ? "text-emerald-100" : "text-slate-400"
+                      }`}
+                    >
+                      {m.time}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {content.confidenceCheck && (() => {
+          const confKey = `${msgId}-conf`;
+          const vote = confidenceVotes[confKey];
+          const options = [
+            { id: "high", label: "مفهوم مزيان" },
+            { id: "medium", label: "نص نص، محتاج تطبيق" },
+            { id: "low", label: "نعاود نراجعو" },
+          ];
+          return (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                <HelpCircle size={15} className="text-emerald-700" />
+                <span>{content.confidenceCheck.question}</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      setConfidenceVotes((prev) => ({ ...prev, [confKey]: opt.id }))
+                    }
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                      vote === opt.id
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {vote && (
+                <p className="mt-2.5 text-xs font-semibold text-emerald-700">
+                  {vote === "high"
+                    ? "رائع! استمر بنفس الإيقاع."
+                    : vote === "medium"
+                    ? "عادي جداً، التمرين الجاي غادي يثبت الفكرة."
+                    : "تقدر تثبت البطاقات الفوق أو تعيد الدرس فأي وقت."}
+                </p>
+              )}
+            </div>
+          );
+        })()}
+      </div>
+    );
+  };
+
+  const isAdmin = userProfile?.role === "admin";
+
+  const renderSidePanelContent = () => (
+    <div className="flex h-full flex-col">
+      {/* Side Panel Tabs */}
+      <div
+        className={`grid gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 ${
+          isAdmin ? "grid-cols-3" : "grid-cols-2"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveSideTab("notes")}
+          className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+            activeSideTab === "notes" || (!isAdmin && activeSideTab === "json")
+              ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
+              : "text-slate-600 hover:text-blue-600"
+          }`}
+        >
+          ملاحظاتي ({pinnedTeacherMessages.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSideTab("worksheet")}
+          className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+            activeSideTab === "worksheet"
+              ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
+              : "text-slate-600 hover:text-blue-600"
+          }`}
+        >
+          ملخص PDF
+        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveSideTab("json")}
+            className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+              activeSideTab === "json"
+                ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
+                : "text-slate-600 hover:text-blue-600"
+            }`}
+          >
+            JSON
+          </button>
+        )}
+      </div>
+
+      {/* Tab Body */}
+      <div className="mt-4 flex-1 overflow-y-auto">
+        {(activeSideTab === "notes" || (!isAdmin && activeSideTab === "json")) && (
+          <div className="space-y-3">
+            {pinnedTeacherMessages.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+                <Bookmark className="mx-auto mb-2 text-slate-400" size={24} />
+                <p className="text-xs font-bold text-slate-700">
+                  مازال ما ثبتّي حتى ملاحظة
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  اضغط على أيقونة التثبيت فـ أي رسالة مهمة باش ترجع ليها بسرعة.
+                </p>
+              </div>
+            ) : (
+              pinnedTeacherMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-bold text-emerald-700">ملاحظة مثبتة</span>
+                    <button
+                      type="button"
+                      onClick={() => togglePinMessage(msg.id)}
+                      className="text-slate-400 hover:text-red-600"
+                      aria-label="إزالة التثبيت"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                  {msg.content?.fr && (
+                    <p dir="ltr" className="font-bold text-blue-900">
+                      {msg.content.fr}
+                    </p>
+                  )}
+                  {msg.content?.darija && (
+                    <p className="mt-1 leading-6 text-slate-700">
+                      {msg.content.darija}
+                    </p>
+                  )}
+                  {msg.content?.formula && (
+                    <p
+                      dir="ltr"
+                      className="mt-2 rounded bg-white p-2 text-center font-mono-num font-bold text-slate-900"
+                    >
+                      {msg.content.formula.equation}
+                    </p>
+                  )}
+                  {msg.content?.important && (
+                    <p className="mt-1 leading-6 text-slate-700">
+                      {msg.content.important}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {activeSideTab === "worksheet" && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs font-extrabold text-slate-900">
+                ملخص ورقة المراجعة للدرس
+              </p>
+              <div className="mt-2 space-y-1 text-xs text-slate-600 tabular-nums">
+                <p>أفكار الدرس بالدارجة: {worksheetData.concepts.length}</p>
+                <p>القواعد والمعادلات: {worksheetData.formulas.length}</p>
+                <p>المصطلحات الأساسية: {worksheetData.vocabs.length}</p>
+                <p>الجداول والأمثلة: {worksheetData.tables.length + worksheetData.examples.length}</p>
+              </div>
+              <button
+                type="button"
+                disabled={isDownloading}
+                onClick={() => void handleDownloadWorksheet()}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+              >
+                <Download size={16} />
+                {isDownloading ? "جاري تجهيز PDF..." : "تحميل ملخص الدرس PDF"}
+              </button>
+              {downloadError && (
+                <p className="mt-2 text-xs font-semibold text-red-600">
+                  {downloadError}
+                </p>
+              )}
+            </div>
+
+            {worksheetData.formulas.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-500">أهم القواعد فـ الورقة:</p>
+                {worksheetData.formulas.map((f, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
+                  >
+                    <p className="font-bold text-slate-800">{f.title}</p>
+                    <p
+                      dir="ltr"
+                      className="mt-1.5 rounded bg-slate-50 p-2 text-center font-mono-num font-bold text-blue-600"
+                    >
+                      {f.equation}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isAdmin && activeSideTab === "json" && (
+          <div className="flex h-full flex-col space-y-3">
+            <p className="text-xs text-slate-600">
+              تقدر تعدل محتوى الدرس بصيغة JSON وتطبقو مباشرة للمعاينة:
+            </p>
+            <textarea
+              dir="ltr"
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+              spellCheck={false}
+              aria-label="محرر JSON للدرس"
+              className="min-h-[260px] w-full flex-1 rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono-num text-xs leading-5 text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleJsonParse}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Code2 size={14} />
+                التحقق
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleJsonCopy()}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {copiedJson ? <Check size={14} /> : <Copy size={14} />}
+                {copiedJson ? "تم النسخ" : "نسخ"}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleApplyJson}
+              className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700"
+            >
+              تطبيق التعديلات على الدرس
+            </button>
+            {jsonError && (
+              <p className="rounded-lg bg-red-50 p-2.5 text-xs font-semibold text-red-700">
+                {jsonError}
+              </p>
+            )}
+            {jsonSuccess && (
+              <p className="rounded-lg bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-700">
+                {jsonSuccess}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div dir="rtl" className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+      <Navbar />
+
+      {accessDenied ? (
+        <main className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+          <SubscribeInviteCard
+            variant="gate"
+            reason={accessReason}
+            lessonTitle={deniedLessonTitle}
+            moduleCode={moduleCode}
+            settings={platformSettings}
+            userEmail={authUser?.email ?? userProfile?.email}
+            userName={userProfile?.full_name}
+            isAuthenticated={Boolean(authUser)}
+            onOpenAuth={() => setShowAuthModal(true)}
+          />
+        </main>
+      ) : lessonNotFound ? (
+        <main className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
+            <BookOpen size={30} className="mx-auto mb-3 text-blue-600" />
+            <h1 className="text-lg font-black text-slate-900">
+              هاد الدرس غير متوفر حالياً
+            </h1>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              ممكن يكون تم حذفه أو مازال قيد التحضير. رجع لقائمة الدروس أو اختار موديل آخر.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              {moduleCode && (
+                <Link
+                  to={`/module/${moduleCode}`}
+                  className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
+                >
+                  دروس {moduleCode}
+                </Link>
+              )}
+              <Link
+                to="/modules"
+                className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+              >
+                تصفح كل الموديلات
+              </Link>
+            </div>
+          </div>
+        </main>
+      ) : (
+        <>
+      {/* Lesson Status Strip */}
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
+              title="رجوع لدروس الموديل"
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 shrink-0 whitespace-nowrap"
+            >
+              <ArrowRight size={13} />
+              <span className="font-mono-num">{lesson.module}</span>
+            </Link>
+            <span className="text-slate-300" aria-hidden="true">
+              /
+            </span>
+            <h1
+              dir="ltr"
+              className="truncate text-right text-sm font-extrabold text-slate-900 sm:text-base"
+            >
+              {lesson.title}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-600 tabular-nums">
+              <span className="font-extrabold text-blue-600">
+                المرحلة {Math.min(currentNodeIdx + 1, Math.max(lesson.nodes.length, 1))} من{" "}
+                {Math.max(lesson.nodes.length, 1)}
+              </span>
+              <span className="text-slate-300" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-emerald-700">{score} نقطة</span>
+            </div>
+            <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-slate-200 sm:block">
+              <div
+                className="h-full bg-blue-600 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 lg:hidden whitespace-nowrap"
+            >
+              <Download size={13} />
+              <span>ملخص PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRestartLesson}
+              title="إعادة الدرس من البداية"
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap"
+            >
+              <RotateCcw size={13} />
+              <span className="hidden sm:inline">إعادة</span>
+            </button>
+          </div>
+        </div>
+
+        {authChecked && !authUser && (
+          <div className="border-t border-amber-200/80 bg-amber-50/90">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-amber-950 sm:px-6">
+              <p className="font-semibold">
+                سجل الدخول باش تحفظ نقطك فـ حسابك.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap"
+              >
+                دخول / حساب جديد
+              </button>
+            </div>
+          </div>
+        )}
+
+        {authUser && dbTableMissing && (
+          <div className="border-t border-amber-200 bg-amber-50">
+            <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 text-xs font-bold text-amber-900 sm:px-6">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>جدول student_progress مازال ما تنشأش فـ Supabase لحفظ التقدم.</span>
+            </div>
+          </div>
+        )}
+
+        {showQuickGuide && (
+          <div className="border-t border-blue-200/80 bg-blue-50/90">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs text-blue-950 sm:px-6">
+              <p className="leading-5">
+                اقرا الشرح وضغط ديما على الزر لتحت باش تكمل الدرس.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowQuickGuide(false)}
+                aria-label="إخفاء النصيحة"
+                className="shrink-0 rounded p-1 text-blue-700 hover:bg-blue-100 hover:text-blue-950"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main 2-Zone Workspace */}
+      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 gap-6 px-0 sm:px-6 sm:py-4">
+        {/* Main Interactive Chat Stage */}
+        <section
+          aria-label="مساحة الدرس التفاعلي"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden border-slate-200 bg-white sm:rounded-2xl sm:border"
+        >
+          {/* Chat Timeline */}
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+            {chatHistory.map((msg) => {
+              const isPinned = pinnedMessages.includes(msg.id);
+
+              if (msg.sender === "student") {
+                return (
+                  <div key={msg.id} className="animate-slide-up flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-emerald-600 px-4 py-3 text-white sm:max-w-lg">
+                      <p className="text-sm font-semibold leading-6">{msg.studentText}</p>
+                      <p className="mt-1 text-left text-[10px] text-emerald-100 tabular-nums">
+                        {msg.time} {msg.status === "read" ? "· تم الاستلام" : ""}
+                      </p>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={msg.id} className="animate-slide-up flex justify-start">
+                  <div className="w-full max-w-2xl rounded-2xl rounded-tr-sm border border-slate-200 bg-white p-4 shadow-2xs">
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-xs text-slate-500">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-[10px] font-black text-white">
+                          GB
+                        </span>
+                        <span className="font-extrabold text-blue-600">
+                          الأستاذ المساعد
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{msg.time}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => togglePinMessage(msg.id)}
+                        title={isPinned ? "إلغاء التثبيت" : "تثبيت في الملاحظات"}
+                        aria-label={isPinned ? "إلغاء تثبيت الرسالة" : "تثبيت الرسالة"}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold transition-colors ${
+                          isPinned
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        }`}
+                      >
+                        <Bookmark size={13} className={isPinned ? "fill-emerald-600" : ""} />
+                        <span>{isPinned ? "مثبتة" : "تثبيت"}</span>
+                      </button>
+                    </div>
+
+                    {renderMessageContent(msg.id, msg.content, msg.isError)}
+                  </div>
+                </div>
+              );
+            })}
+
+            {aiStatus !== "online" && (
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-600">
+                  <Sparkles size={14} className="text-blue-600" />
+                  <span>
+                    {aiStatus === "thinking"
+                      ? "جاري تجهيز الفكرة..."
+                      : "الأستاذ يكتب الشرح..."}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div ref={chatEndRef} className="h-2" />
+          </div>
+
+          {/* Sticky Bottom Action Area */}
+          <div className="border-t border-slate-200 bg-slate-50 p-4">
+            {isEnded ? (
+              <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 size={24} className="shrink-0 text-emerald-700" />
+                  <div>
+                    <p className="text-sm font-extrabold text-emerald-950">
+                      تبارك الله! كملتي هاد الدرس
+                    </p>
+                    <p className="text-xs text-emerald-800 tabular-nums">
+                      النقاط: {score}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isDownloading}
+                    onClick={() => void handleDownloadWorksheet()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Download size={14} />
+                    {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
+                  </button>
+                  <Link
+                    to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                  >
+                    <ArrowRight size={14} />
+                    الدروس
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleRestartLesson}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    <RotateCcw size={14} />
+                    إعادة
+                  </button>
+                </div>
+              </div>
+            ) : showChoices ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-slate-700">
+                  {isInputQuiz
+                    ? "اكتب الجواب لتحت:"
+                    : currentNode?.type === "quiz"
+                    ? "اختار الجواب الصحيح:"
+                    : "ضغط هنا باش تكمل:"}
+                </p>
+
+                {currentNode?.choices.length > 0 && (
+                  <div
+                    className={`grid gap-2 ${
+                      currentNode.choices.length === 1 ? "grid-cols-1" : "sm:grid-cols-2"
+                    }`}
+                  >
+                    {currentNode.choices.map((choice, idx) => {
+                      const isHighlighted = highlightedCorrectChoice === choice.text;
+                      const isPrimaryContinue =
+                        currentNode.type === "concept" && currentNode.choices.length === 1;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => void handleStudentReply(choice)}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-right text-sm font-bold transition-colors ${
+                            isHighlighted
+                              ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                              : isPrimaryContinue
+                              ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+                              : "border-blue-200 bg-blue-50/40 text-blue-950 hover:border-blue-400 hover:bg-blue-50"
+                          }`}
+                        >
+                          <span>{choice.text}</span>
+                          <Send size={15} className="shrink-0 rotate-180 opacity-85" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {isInputQuiz && (
+                  <form
+                    onSubmit={(e) => void handleInputQuizSubmit(e)}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={inputAnswer}
+                      onChange={(e) => setInputAnswer(e.target.value)}
+                      placeholder="اكتب الجواب هنا..."
+                      className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                    >
+                      إرسال
+                      <Send size={15} className="rotate-180" />
+                    </button>
+                  </form>
+                )}
+              </div>
+            ) : (
+              <p className="text-center text-xs font-semibold text-slate-400">
+                تابع الشرح أعلاه لظهور خيارات التفاعل...
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* Desktop Persistent Tools Panel */}
+        <aside
+          aria-label="أدوات الدرس والملاحظات"
+          className="hidden w-[340px] shrink-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 lg:flex"
+        >
+          {renderSidePanelContent()}
+        </aside>
+      </div>
+
+      {/* Mobile / Tablet Slide-Over Tools Drawer */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/40 lg:hidden"
+        />
+      )}
+      <aside
+        dir="rtl"
+        aria-label="أدوات الدرس"
+        className={`fixed left-0 top-0 z-[60] flex h-full w-[340px] max-w-[90vw] flex-col border-r border-slate-200 bg-white p-4 shadow-xl transition-transform duration-200 lg:hidden ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 className="text-sm font-extrabold text-slate-900">أدوات الدرس و PDF</h2>
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(false)}
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900"
+            aria-label="إغلاق أدوات الدرس"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">{renderSidePanelContent()}</div>
+      </aside>
+        </>
+      )}
+
+      {/* Student Auth Modal for Cloud Progress Sync */}
+      {showAuthModal && (
+        <div
+          onClick={() => setShowAuthModal(false)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowAuthModal(false)}
+              aria-label="إغلاق نافذة تسجيل الدخول"
+              className="absolute left-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+            >
+              <X size={16} />
+            </button>
+            <StudentAuthPanel
+              compact
+              onSuccess={() => {
+                setShowAuthModal(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

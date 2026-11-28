@@ -1,0 +1,8 @@
+{
+  "name": "Remix RR GESTION",
+  "description": "منصة تعليمية تفاعلية لدروس التسيير والمحاسبة العامة بالدارجة والفرنسية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

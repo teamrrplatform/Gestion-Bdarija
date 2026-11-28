@@ -1,0 +1,1634 @@
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import {
+  LESSONS_CATALOG,
+  MODULES_CATALOG,
+  type LessonAccessLevel,
+  type LessonData,
+  type LessonRow,
+  type ModuleRow,
+} from "../data/curriculum";
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  evaluateLessonAccess,
+  normalizeModuleCodeList,
+  type AccessDecision,
+  type PlatformAccessSettings,
+  type StudentProfileRecord,
+  type SubscriptionStatus,
+  type SubscriptionTier,
+  type UserRole,
+} from "./accessControl";
+import {
+  decodeLessonParam,
+  isUuidLike,
+  slugifyLessonTitle,
+} from "./lessonSlug";
+
+const rawSupabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const rawSupabaseKey = (
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+) as string | undefined;
+
+const supabaseUrl = rawSupabaseUrl?.trim();
+const supabaseAnonKey = rawSupabaseKey?.trim();
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(supabaseUrl!, supabaseAnonKey!)
+  : null;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const CACHE_TTL_AUTH_MS = 12_000;
+const CACHE_TTL_PUBLIC_MS = 45_000;
+
+let cachedUserEntry: CacheEntry<User | null> | null = null;
+let inflightUserPromise: Promise<User | null> | null = null;
+
+let cachedProfileEntry: CacheEntry<{
+  profile: StudentProfileRecord | null;
+  tableMissing: boolean;
+  permissionDenied?: boolean;
+}> | null = null;
+let inflightProfilePromise: Promise<{
+  profile: StudentProfileRecord | null;
+  tableMissing: boolean;
+  permissionDenied?: boolean;
+}> | null = null;
+
+let cachedModulesEntry: CacheEntry<ModuleRow[]> | null = null;
+let inflightModulesPromise: Promise<ModuleRow[]> | null = null;
+
+let cachedSettingsEntry: CacheEntry<{
+  settings: PlatformAccessSettings;
+  tableMissing: boolean;
+}> | null = null;
+let inflightSettingsPromise: Promise<{
+  settings: PlatformAccessSettings;
+  tableMissing: boolean;
+}> | null = null;
+
+export function invalidateUserCaches(): void {
+  cachedUserEntry = null;
+  inflightUserPromise = null;
+  cachedProfileEntry = null;
+  inflightProfilePromise = null;
+}
+
+if (supabase) {
+  supabase.auth.onAuthStateChange(() => {
+    invalidateUserCaches();
+  });
+}
+
+function isJwtAuthError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = (error.message ?? "").toLowerCase();
+  const code = (error.code ?? "").toUpperCase();
+  return (
+    code === "PGRST301" ||
+    code === "PGRST302" ||
+    msg.includes("jwt") ||
+    msg.includes("unauthorized")
+  );
+}
+
+async function clearStaleLocalSession(): Promise<void> {
+  invalidateUserCaches();
+  if (!supabase) return;
+  try {
+    await supabase.auth.signOut({ scope: "local" });
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+export async function fetchModules(): Promise<ModuleRow[]> {
+  if (!supabase) {
+    return MODULES_CATALOG;
+  }
+
+  if (cachedModulesEntry && cachedModulesEntry.expiresAt > Date.now()) {
+    return cachedModulesEntry.value;
+  }
+  if (inflightModulesPromise) {
+    return inflightModulesPromise;
+  }
+
+  inflightModulesPromise = (async () => {
+
+  try {
+    let { data, error } = await supabase
+      .from("modules")
+      .select("*")
+      .order("id", { ascending: true });
+
+    if (isJwtAuthError(error)) {
+      await clearStaleLocalSession();
+      const retry = await supabase
+        .from("modules")
+        .select("*")
+        .order("id", { ascending: true });
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data || data.length === 0) {
+      return MODULES_CATALOG;
+    }
+
+    const mapped = data.map((row) => {
+      const localMatch = MODULES_CATALOG.find((m) => m.code === row.code);
+      return {
+        ...localMatch,
+        ...row,
+        name_ar: row.name_ar ?? localMatch?.name_ar ?? row.name,
+        category: (row.category as ModuleRow["category"]) ?? localMatch?.category ?? "management",
+        categoryLabel: row.categoryLabel ?? localMatch?.categoryLabel ?? "التكوين الأساسي",
+      };
+    });
+    cachedModulesEntry = {
+      value: mapped,
+      expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+    };
+    return mapped;
+  } catch {
+    return MODULES_CATALOG;
+  } finally {
+    inflightModulesPromise = null;
+  }
+  })();
+
+  return inflightModulesPromise;
+}
+
+export async function fetchModuleWithLessons(moduleCode: string): Promise<{
+  module: ModuleRow | null;
+  lessons: LessonRow[];
+}> {
+  const localModule = MODULES_CATALOG.find((m) => m.code === moduleCode) ?? null;
+  const localLessons = LESSONS_CATALOG.filter((l) => l.module_code === moduleCode);
+
+  if (!supabase) {
+    return { module: localModule, lessons: localLessons };
+  }
+
+  try {
+    const [{ data: moduleData }, { data: lessonData }, rpcRes] = await Promise.all([
+      supabase
+        .from("modules")
+        .select("*")
+        .eq("code", moduleCode)
+        .eq("is_published", true)
+        .maybeSingle(),
+      supabase
+        .from("lessons")
+        .select("id,module_code,title,created_at,content")
+        .eq("module_code", moduleCode)
+        .eq("is_published", true)
+        .order("created_at", { ascending: true }),
+      supabase.rpc("get_module_lesson_catalog", { p_module_code: moduleCode }),
+    ]);
+
+    const mergedModule = moduleData
+      ? {
+          ...localModule,
+          ...moduleData,
+          name_ar: moduleData.name_ar ?? localModule?.name_ar ?? moduleData.name,
+          category: localModule?.category ?? "management",
+          categoryLabel: localModule?.categoryLabel ?? "التكوين الأساسي",
+        }
+      : localModule;
+
+    const rpcRows =
+      !rpcRes.error && Array.isArray(rpcRes.data)
+        ? (rpcRes.data as Array<{
+            id: string;
+            module_code: string;
+            title: string;
+            subtitle_darija?: string;
+            access_level?: string;
+            created_at: string;
+          }>)
+        : null;
+
+    if (rpcRows && rpcRows.length > 0) {
+      const contentMap = new Map<string, LessonData>();
+      (lessonData ?? []).forEach((row) => {
+        if (row.content) {
+          contentMap.set(String(row.id), row.content as LessonData);
+        }
+      });
+
+      const catalogLessons: LessonRow[] = rpcRows.map((row) => {
+        const content = contentMap.get(String(row.id));
+        const level: LessonAccessLevel =
+          row.access_level === "paid" || content?.access_level === "paid" ? "paid" : "free";
+        return {
+          id: String(row.id),
+          module_code: moduleCode,
+          title: String(row.title),
+          subtitle_darija:
+            row.subtitle_darija || content?.subtitle_darija || "درس تفاعلي",
+          duration_min: 12,
+          access_level: level,
+          created_at: String(row.created_at),
+          content: content ?? {
+            module: moduleCode,
+            title: String(row.title),
+            subtitle_darija: row.subtitle_darija || "درس تفاعلي",
+            access_level: level,
+            nodes: [],
+          },
+        };
+      });
+
+      return { module: mergedModule, lessons: catalogLessons };
+    }
+
+    const mergedLessons: LessonRow[] =
+      lessonData && lessonData.length > 0
+        ? lessonData.map((row) => {
+            const content = row.content as LessonData | undefined;
+            const level: LessonAccessLevel =
+              content?.access_level === "paid" ? "paid" : "free";
+            return {
+              id: String(row.id),
+              module_code: moduleCode,
+              title: String(row.title),
+              subtitle_darija: content?.subtitle_darija ?? "درس تفاعلي",
+              duration_min: 12,
+              access_level: level,
+              created_at: String(row.created_at),
+              content: (content ?? {
+                module: moduleCode,
+                title: String(row.title),
+                nodes: [],
+              }) as LessonData,
+            };
+          })
+        : localLessons;
+
+    return { module: mergedModule, lessons: mergedLessons };
+  } catch {
+    return { module: localModule, lessons: localLessons };
+  }
+}
+
+export interface FetchLessonResult {
+  lesson: LessonData | null;
+  accessDenied: boolean;
+  accessReason?: AccessDecision["reason"];
+  accessLevel: LessonAccessLevel;
+  lessonTitle?: string;
+  lessonId?: string;
+}
+
+interface RawLessonRow {
+  id?: unknown;
+  title?: unknown;
+  access_level?: unknown;
+  content?: unknown;
+}
+
+export async function fetchLessonById(
+  moduleCode: string | undefined,
+  lessonParam: string | undefined
+): Promise<FetchLessonResult> {
+  if (!lessonParam) {
+    return { lesson: null, accessDenied: false, accessLevel: "free" };
+  }
+
+  const decodedParam = decodeLessonParam(lessonParam).trim();
+  const targetSlug = slugifyLessonTitle(decodedParam);
+
+  const matchesLessonIdentifier = (idValue: unknown, titleValue: unknown): boolean => {
+    const idStr = String(idValue ?? "");
+    if (idStr && idStr === decodedParam) return true;
+    if (!targetSlug) return false;
+    return slugifyLessonTitle(String(titleValue ?? "")) === targetSlug;
+  };
+
+  const localLesson = LESSONS_CATALOG.find(
+    (l) =>
+      (!moduleCode || l.module_code === moduleCode) &&
+      matchesLessonIdentifier(l.id, l.title)
+  );
+
+  if (!supabase) {
+    const level: LessonAccessLevel = localLesson?.access_level ?? "free";
+    return {
+      lesson: localLesson?.content ?? null,
+      accessDenied: false,
+      accessLevel: level,
+      lessonTitle: localLesson?.title,
+      lessonId: localLesson?.id ?? decodedParam,
+    };
+  }
+
+  try {
+    const [authUser, profileRes, settingsRes] = await Promise.all([
+      getAuthenticatedUser(),
+      fetchCurrentUserProfile(),
+      fetchPlatformAccessSettings(),
+    ]);
+
+    const profile = profileRes.profile;
+    const settings = settingsRes.settings;
+    const isAdmin = profile?.role === "admin";
+    const directUuidLookup = isUuidLike(decodedParam);
+
+    let data: RawLessonRow | null = null;
+    let error: { code?: string; message: string } | null = null;
+
+    if (directUuidLookup) {
+      let query = supabase
+        .from("lessons")
+        .select("id, title, access_level, content")
+        .eq("id", decodedParam)
+        .eq("module_code", moduleCode ?? "");
+
+      if (!isAdmin) {
+        query = query.eq("is_published", true);
+      }
+
+      const res = await query.maybeSingle();
+      data = (res.data as RawLessonRow | null) ?? null;
+      error = res.error;
+
+      if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+        let fallbackQuery = supabase
+          .from("lessons")
+          .select("id, title, content")
+          .eq("id", decodedParam)
+          .eq("module_code", moduleCode ?? "");
+        if (!isAdmin) {
+          fallbackQuery = fallbackQuery.eq("is_published", true);
+        }
+        const fallbackRes = await fallbackQuery.maybeSingle();
+        data = fallbackRes.data
+          ? { ...(fallbackRes.data as RawLessonRow), access_level: undefined }
+          : null;
+        error = fallbackRes.error;
+      }
+    } else {
+      let query = supabase
+        .from("lessons")
+        .select("id, title, access_level, content")
+        .eq("module_code", moduleCode ?? "");
+
+      if (!isAdmin) {
+        query = query.eq("is_published", true);
+      }
+
+      const res = await query;
+      error = res.error;
+
+      if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+        let fallbackQuery = supabase
+          .from("lessons")
+          .select("id, title, content")
+          .eq("module_code", moduleCode ?? "");
+        if (!isAdmin) {
+          fallbackQuery = fallbackQuery.eq("is_published", true);
+        }
+        const fallbackRes = await fallbackQuery;
+        const rows = (fallbackRes.data as RawLessonRow[] | null) ?? [];
+        const matched = rows.find((row) => matchesLessonIdentifier(row.id, row.title));
+        data = matched ? { ...matched, access_level: undefined } : null;
+        error = fallbackRes.error;
+      } else {
+        const rows = (res.data as RawLessonRow[] | null) ?? [];
+        data = rows.find((row) => matchesLessonIdentifier(row.id, row.title)) ?? null;
+      }
+    }
+
+    const fetchedContent = data?.content as LessonData | undefined;
+    const rowAccessLevel = data?.access_level;
+    const resolvedModuleCode =
+      moduleCode ?? fetchedContent?.module ?? localLesson?.module_code;
+    let resolvedLessonId = data?.id
+      ? String(data.id)
+      : localLesson?.id ?? decodedParam;
+
+    // If RLS hid a paid Supabase lesson row, inspect the public catalog RPC metadata
+    if (!data && !error && moduleCode) {
+      const catalogRes = await supabase.rpc("get_module_lesson_catalog", {
+        p_module_code: moduleCode,
+      });
+      if (!catalogRes.error && Array.isArray(catalogRes.data)) {
+        const match = (
+          catalogRes.data as Array<{
+            id: string;
+            title: string;
+            access_level?: string;
+          }>
+        ).find((item) => matchesLessonIdentifier(item.id, item.title));
+
+        if (match) {
+          resolvedLessonId = String(match.id);
+          const catalogLevel: LessonAccessLevel =
+            match.access_level === "paid" ? "paid" : "free";
+          const catalogDecision = evaluateLessonAccess(
+            catalogLevel,
+            profile,
+            settings,
+            Boolean(authUser),
+            moduleCode
+          );
+          if (!catalogDecision.allowed) {
+            return {
+              lesson: null,
+              accessDenied: true,
+              accessReason: catalogDecision.reason,
+              accessLevel: catalogLevel,
+              lessonTitle: String(match.title),
+              lessonId: resolvedLessonId,
+            };
+          }
+        }
+      }
+    }
+
+    const resolvedLevel: LessonAccessLevel =
+      rowAccessLevel === "paid" || fetchedContent?.access_level === "paid"
+        ? "paid"
+        : rowAccessLevel === "free" || fetchedContent?.access_level === "free"
+        ? "free"
+        : localLesson?.access_level ?? "free";
+
+    const decision = evaluateLessonAccess(
+      resolvedLevel,
+      profile,
+      settings,
+      Boolean(authUser),
+      resolvedModuleCode
+    );
+
+    if (!decision.allowed) {
+      return {
+        lesson: null,
+        accessDenied: true,
+        accessReason: decision.reason,
+        accessLevel: resolvedLevel,
+        lessonTitle: data?.title ? String(data.title) : localLesson?.title,
+        lessonId: resolvedLessonId,
+      };
+    }
+
+    if (!error && fetchedContent) {
+      return {
+        lesson: { ...fetchedContent, access_level: resolvedLevel },
+        accessDenied: false,
+        accessReason: decision.reason,
+        accessLevel: resolvedLevel,
+        lessonTitle: data?.title ? String(data.title) : fetchedContent.title,
+        lessonId: resolvedLessonId,
+      };
+    }
+
+    // If RLS denied reading a paid lesson directly from DB while client lacked full profile
+    if (error) {
+      const lowerMsg = (error.message ?? "").toLowerCase();
+      if (lowerMsg.includes("permission") || lowerMsg.includes("rls") || error.code === "42501") {
+        return {
+          lesson: null,
+          accessDenied: true,
+          accessReason: "paid_required",
+          accessLevel: "paid",
+          lessonTitle: localLesson?.title,
+          lessonId: resolvedLessonId,
+        };
+      }
+    }
+
+    if (localLesson) {
+      const localDecision = evaluateLessonAccess(
+        localLesson.access_level,
+        profile,
+        settings,
+        Boolean(authUser),
+        resolvedModuleCode
+      );
+      if (!localDecision.allowed) {
+        return {
+          lesson: null,
+          accessDenied: true,
+          accessReason: localDecision.reason,
+          accessLevel: localLesson.access_level,
+          lessonTitle: localLesson.title,
+          lessonId: localLesson.id,
+        };
+      }
+      return {
+        lesson: localLesson.content,
+        accessDenied: false,
+        accessReason: localDecision.reason,
+        accessLevel: localLesson.access_level,
+        lessonTitle: localLesson.title,
+        lessonId: localLesson.id,
+      };
+    }
+
+    return {
+      lesson: null,
+      accessDenied: false,
+      accessLevel: resolvedLevel,
+      lessonId: resolvedLessonId,
+    };
+  } catch {
+    const level: LessonAccessLevel = localLesson?.access_level ?? "free";
+    return {
+      lesson: localLesson?.content ?? null,
+      accessDenied: false,
+      accessLevel: level,
+      lessonTitle: localLesson?.title,
+      lessonId: localLesson?.id ?? decodedParam,
+    };
+  }
+}
+
+export async function fetchPublishedLessonCounts(): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  LESSONS_CATALOG.forEach((lesson) => {
+    counts[lesson.module_code] = (counts[lesson.module_code] ?? 0) + 1;
+  });
+
+  if (!supabase) {
+    return counts;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("lessons")
+      .select("module_code")
+      .eq("is_published", true);
+
+    if (error || !data) {
+      return counts;
+    }
+
+    const supaCounts: Record<string, number> = {};
+    data.forEach((row) => {
+      const code = String(row.module_code);
+      supaCounts[code] = (supaCounts[code] ?? 0) + 1;
+    });
+
+    return supaCounts;
+  } catch {
+    return counts;
+  }
+}
+
+export interface AdminLessonRecord {
+  id: string;
+  module_code: string;
+  title: string;
+  is_published: boolean;
+  access_level: LessonAccessLevel;
+  created_at: string;
+  content: LessonData;
+}
+
+export interface AdminLessonPayload {
+  module_code: string;
+  title: string;
+  is_published: boolean;
+  access_level?: LessonAccessLevel;
+  content: LessonData;
+}
+
+export async function fetchAllAdminLessons(): Promise<{
+  lessons: AdminLessonRecord[];
+  source: "supabase" | "local";
+  error?: string;
+}> {
+  if (!supabase) {
+    return {
+      lessons: LESSONS_CATALOG.map((item) => ({
+        id: item.id,
+        module_code: item.module_code,
+        title: item.title,
+        is_published: true,
+        access_level: item.access_level,
+        created_at: item.created_at,
+        content: item.content,
+      })),
+      source: "local",
+    };
+  }
+
+  try {
+    let { data, error } = await supabase
+      .from("lessons")
+      .select("id, module_code, title, is_published, access_level, created_at, content")
+      .order("created_at", { ascending: false });
+
+    if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+      const colFallback = await supabase
+        .from("lessons")
+        .select("id, module_code, title, is_published, created_at, content")
+        .order("created_at", { ascending: false });
+      data = colFallback.data
+        ? colFallback.data.map((r) => ({ ...r, access_level: undefined }))
+        : null;
+      error = colFallback.error;
+    }
+
+    if (isJwtAuthError(error)) {
+      await clearStaleLocalSession();
+      const retry = await supabase
+        .from("lessons")
+        .select("id, module_code, title, is_published, access_level, created_at, content")
+        .order("created_at", { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      return {
+        lessons: [],
+        source: "supabase",
+        error: error.message,
+      };
+    }
+
+    const mapped: AdminLessonRecord[] = (data ?? []).map((row) => {
+      const content = row.content as LessonData;
+      const colLevel = (row as { access_level?: unknown }).access_level;
+      const accessLevel: LessonAccessLevel =
+        colLevel === "paid" || (colLevel == null && content?.access_level === "paid")
+          ? "paid"
+          : colLevel === "free"
+          ? "free"
+          : content?.access_level === "paid"
+          ? "paid"
+          : "free";
+      return {
+        id: String(row.id),
+        module_code: String(row.module_code),
+        title: String(row.title),
+        is_published: Boolean(row.is_published),
+        access_level: accessLevel,
+        created_at: String(row.created_at ?? new Date().toISOString()),
+        content: { ...content, access_level: accessLevel },
+      };
+    });
+
+    return { lessons: mapped, source: "supabase" };
+  } catch (err) {
+    return {
+      lessons: [],
+      source: "supabase",
+      error: err instanceof Error ? err.message : "تعذر الاتصال بـ Supabase.",
+    };
+  }
+}
+
+export async function createSupabaseLesson(
+  payload: AdminLessonPayload
+): Promise<{ lesson?: AdminLessonRecord; error?: string }> {
+  if (!supabase) {
+    return { error: "Supabase غير مربوط بعد. تأكد من ملف .env.local." };
+  }
+
+  const accessLevel: LessonAccessLevel =
+    payload.access_level ?? payload.content.access_level ?? "free";
+  const nextContent: LessonData = { ...payload.content, access_level: accessLevel };
+
+  let { data, error } = await supabase
+    .from("lessons")
+    .insert({
+      module_code: payload.module_code,
+      title: payload.title,
+      is_published: payload.is_published,
+      access_level: accessLevel,
+      content: nextContent,
+    })
+    .select("id, module_code, title, is_published, created_at, content")
+    .single();
+
+  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+    const retry = await supabase
+      .from("lessons")
+      .insert({
+        module_code: payload.module_code,
+        title: payload.title,
+        is_published: payload.is_published,
+        content: nextContent,
+      })
+      .select("id, module_code, title, is_published, created_at, content")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    return { error: error?.message ?? "تعذر إنشاء الدرس." };
+  }
+
+  return {
+    lesson: {
+      id: String(data.id),
+      module_code: String(data.module_code),
+      title: String(data.title),
+      is_published: Boolean(data.is_published),
+      access_level: accessLevel,
+      created_at: String(data.created_at ?? new Date().toISOString()),
+      content: data.content as LessonData,
+    },
+  };
+}
+
+export async function updateSupabaseLesson(
+  id: string,
+  payload: AdminLessonPayload
+): Promise<{ lesson?: AdminLessonRecord; error?: string }> {
+  if (!supabase) {
+    return { error: "Supabase غير مربوط بعد. تأكد من ملف .env.local." };
+  }
+
+  const accessLevel: LessonAccessLevel =
+    payload.access_level ?? payload.content.access_level ?? "free";
+  const nextContent: LessonData = { ...payload.content, access_level: accessLevel };
+
+  let { data, error } = await supabase
+    .from("lessons")
+    .update({
+      module_code: payload.module_code,
+      title: payload.title,
+      is_published: payload.is_published,
+      access_level: accessLevel,
+      content: nextContent,
+    })
+    .eq("id", id)
+    .select("id, module_code, title, is_published, created_at, content")
+    .single();
+
+  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+    const retry = await supabase
+      .from("lessons")
+      .update({
+        module_code: payload.module_code,
+        title: payload.title,
+        is_published: payload.is_published,
+        content: nextContent,
+      })
+      .eq("id", id)
+      .select("id, module_code, title, is_published, created_at, content")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    return { error: error?.message ?? "تعذر تحديث الدرس." };
+  }
+
+  return {
+    lesson: {
+      id: String(data.id),
+      module_code: String(data.module_code),
+      title: String(data.title),
+      is_published: Boolean(data.is_published),
+      access_level: accessLevel,
+      created_at: String(data.created_at ?? new Date().toISOString()),
+      content: data.content as LessonData,
+    },
+  };
+}
+
+export async function toggleSupabaseLessonAccess(
+  id: string,
+  content: LessonData,
+  access_level: LessonAccessLevel
+): Promise<{ error?: string }> {
+  if (!supabase) {
+    return { error: "Supabase غير مربوط بعد." };
+  }
+
+  const nextContent: LessonData = { ...content, access_level };
+
+  let { error } = await supabase
+    .from("lessons")
+    .update({ access_level, content: nextContent })
+    .eq("id", id);
+
+  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+    const retry = await supabase
+      .from("lessons")
+      .update({ content: nextContent })
+      .eq("id", id);
+    error = retry.error;
+  }
+
+  return error ? { error: error.message } : {};
+}
+
+export async function bulkUpdateLessonsAccess(
+  records: AdminLessonRecord[],
+  access_level: LessonAccessLevel
+): Promise<{ updatedIds: string[]; error?: string }> {
+  if (!supabase) {
+    return { updatedIds: [], error: "Supabase غير مربوط بعد." };
+  }
+
+  const updatedIds: string[] = [];
+  for (const record of records) {
+    const res = await toggleSupabaseLessonAccess(record.id, record.content, access_level);
+    if (res.error) {
+      return { updatedIds, error: res.error };
+    }
+    updatedIds.push(record.id);
+  }
+  return { updatedIds };
+}
+
+export async function toggleSupabaseLessonPublish(
+  id: string,
+  is_published: boolean
+): Promise<{ error?: string }> {
+  if (!supabase) {
+    return { error: "Supabase غير مربوط بعد." };
+  }
+
+  const { error } = await supabase
+    .from("lessons")
+    .update({ is_published })
+    .eq("id", id);
+
+  return error ? { error: error.message } : {};
+}
+
+export async function deleteSupabaseLesson(
+  id: string
+): Promise<{ error?: string }> {
+  if (!supabase) {
+    return { error: "Supabase غير مربوط بعد." };
+  }
+
+  const { error } = await supabase.from("lessons").delete().eq("id", id);
+  return error ? { error: error.message } : {};
+}
+
+export async function deleteAllSupabaseLessons(): Promise<{
+  deletedCount: number;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { deletedCount: 0, error: "Supabase غير مربوط بعد." };
+  }
+
+  const { data, error } = await supabase
+    .from("lessons")
+    .delete()
+    .not("id", "is", null)
+    .select("id");
+
+  if (error) {
+    return { deletedCount: 0, error: error.message };
+  }
+
+  return { deletedCount: data?.length ?? 0 };
+}
+
+export async function seedBuiltInCurriculumToSupabase(): Promise<{
+  inserted: number;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { inserted: 0, error: "Supabase غير مربوط بعد." };
+  }
+
+  if (LESSONS_CATALOG.length === 0) {
+    return { inserted: 0, error: "لا توجد دروس مدمجة للاستيراد." };
+  }
+
+  const rowsWithAccess = LESSONS_CATALOG.map((item) => ({
+    module_code: item.module_code,
+    title: item.title,
+    is_published: true,
+    access_level: item.access_level,
+    content: { ...item.content, access_level: item.access_level },
+  }));
+
+  let { data, error } = await supabase
+    .from("lessons")
+    .insert(rowsWithAccess)
+    .select("id");
+
+  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
+    const rowsFallback = LESSONS_CATALOG.map((item) => ({
+      module_code: item.module_code,
+      title: item.title,
+      is_published: true,
+      content: { ...item.content, access_level: item.access_level },
+    }));
+    const retry = await supabase.from("lessons").insert(rowsFallback).select("id");
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    return { inserted: 0, error: error.message };
+  }
+
+  return { inserted: data?.length ?? rowsWithAccess.length };
+}
+
+export interface StudentProgressRecord {
+  lesson_id: string;
+  module_code: string;
+  current_node_idx: number;
+  score: number;
+  completed: boolean;
+  pinned_messages: string[];
+  chat_history: unknown[];
+  updated_at: string;
+}
+
+export interface StudentProgressPayload {
+  lesson_id: string;
+  module_code: string;
+  current_node_idx: number;
+  score: number;
+  completed: boolean;
+  pinned_messages: string[];
+  chat_history: unknown[];
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table")
+  );
+}
+
+export async function getAuthenticatedUser() {
+  if (!supabase) return null;
+  if (cachedUserEntry && cachedUserEntry.expiresAt > Date.now()) {
+    return cachedUserEntry.value;
+  }
+  if (inflightUserPromise) {
+    return inflightUserPromise;
+  }
+
+  inflightUserPromise = (async () => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) {
+        cachedUserEntry = { value: null, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+        return null;
+      }
+
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) {
+        await clearStaleLocalSession();
+        return null;
+      }
+      cachedUserEntry = { value: data.user, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+      return data.user;
+    } catch {
+      return null;
+    } finally {
+      inflightUserPromise = null;
+    }
+  })();
+
+  return inflightUserPromise;
+}
+
+export async function fetchAllStudentProgress(): Promise<{
+  records: StudentProgressRecord[];
+  authenticated: boolean;
+  tableMissing?: boolean;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { records: [], authenticated: false };
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { records: [], authenticated: false };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("student_progress")
+      .select(
+        "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+      )
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false });
+
+    if (error) {
+      if (isJwtAuthError(error)) {
+        await clearStaleLocalSession();
+        return { records: [], authenticated: false };
+      }
+      return {
+        records: [],
+        authenticated: true,
+        tableMissing: isMissingTableError(error),
+        error: error.message,
+      };
+    }
+
+    const records: StudentProgressRecord[] = (data ?? []).map((row) => ({
+      lesson_id: String(row.lesson_id),
+      module_code: String(row.module_code),
+      current_node_idx: Number(row.current_node_idx ?? 0),
+      score: Number(row.score ?? 0),
+      completed: Boolean(row.completed),
+      pinned_messages: Array.isArray(row.pinned_messages)
+        ? row.pinned_messages.filter((id): id is string => typeof id === "string")
+        : [],
+      chat_history: Array.isArray(row.chat_history) ? row.chat_history : [],
+      updated_at: String(row.updated_at ?? new Date().toISOString()),
+    }));
+
+    return { records, authenticated: true };
+  } catch (err) {
+    return {
+      records: [],
+      authenticated: true,
+      error: err instanceof Error ? err.message : "تعذر جلب التقدم من قاعدة البيانات.",
+    };
+  }
+}
+
+export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
+  records: StudentProgressRecord[];
+  authenticated: boolean;
+}> {
+  if (!supabase || !moduleCode) {
+    return { records: [], authenticated: false };
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { records: [], authenticated: false };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("student_progress")
+      .select(
+        "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+      )
+      .eq("user_id", user.id)
+      .eq("module_code", moduleCode);
+
+    if (error) {
+      if (isJwtAuthError(error)) {
+        await clearStaleLocalSession();
+        return { records: [], authenticated: false };
+      }
+      return { records: [], authenticated: true };
+    }
+
+    return {
+      authenticated: true,
+      records: (data ?? []).map((row) => ({
+        lesson_id: String(row.lesson_id),
+        module_code: String(row.module_code),
+        current_node_idx: Number(row.current_node_idx ?? 0),
+        score: Number(row.score ?? 0),
+        completed: Boolean(row.completed),
+        pinned_messages: Array.isArray(row.pinned_messages)
+          ? row.pinned_messages.filter((id): id is string => typeof id === "string")
+          : [],
+        chat_history: Array.isArray(row.chat_history) ? row.chat_history : [],
+        updated_at: String(row.updated_at ?? new Date().toISOString()),
+      })),
+    };
+  } catch {
+    return { records: [], authenticated: true };
+  }
+}
+
+export async function fetchLessonProgress(lessonId: string): Promise<{
+  record: StudentProgressRecord | null;
+  authenticated: boolean;
+  tableMissing?: boolean;
+}> {
+  if (!supabase || !lessonId) {
+    return { record: null, authenticated: false };
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { record: null, authenticated: false };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("student_progress")
+      .select(
+        "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+      )
+      .eq("user_id", user.id)
+      .eq("lesson_id", lessonId)
+      .maybeSingle();
+
+    if (error) {
+      if (isJwtAuthError(error)) {
+        await clearStaleLocalSession();
+        return { record: null, authenticated: false };
+      }
+      return {
+        record: null,
+        authenticated: true,
+        tableMissing: isMissingTableError(error),
+      };
+    }
+
+    if (!data) {
+      return { record: null, authenticated: true };
+    }
+
+    return {
+      authenticated: true,
+      record: {
+        lesson_id: String(data.lesson_id),
+        module_code: String(data.module_code),
+        current_node_idx: Number(data.current_node_idx ?? 0),
+        score: Number(data.score ?? 0),
+        completed: Boolean(data.completed),
+        pinned_messages: Array.isArray(data.pinned_messages)
+          ? data.pinned_messages.filter((id): id is string => typeof id === "string")
+          : [],
+        chat_history: Array.isArray(data.chat_history) ? data.chat_history : [],
+        updated_at: String(data.updated_at ?? new Date().toISOString()),
+      },
+    };
+  } catch {
+    return { record: null, authenticated: true };
+  }
+}
+
+export async function upsertLessonProgress(
+  payload: StudentProgressPayload
+): Promise<{
+  ok: boolean;
+  authenticated: boolean;
+  tableMissing?: boolean;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { ok: false, authenticated: false, error: "Supabase غير مربوط بعد." };
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { ok: false, authenticated: false };
+  }
+
+  try {
+    const { error } = await supabase.from("student_progress").upsert(
+      {
+        user_id: user.id,
+        lesson_id: payload.lesson_id,
+        module_code: payload.module_code,
+        current_node_idx: payload.current_node_idx,
+        score: payload.score,
+        completed: payload.completed,
+        pinned_messages: payload.pinned_messages,
+        chat_history: payload.chat_history,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,lesson_id" }
+    );
+
+    if (error) {
+      if (isJwtAuthError(error)) {
+        await clearStaleLocalSession();
+        return { ok: false, authenticated: false };
+      }
+      return {
+        ok: false,
+        authenticated: true,
+        tableMissing: isMissingTableError(error),
+        error: error.message,
+      };
+    }
+
+    return { ok: true, authenticated: true };
+  } catch (err) {
+    return {
+      ok: false,
+      authenticated: true,
+      error: err instanceof Error ? err.message : "تعذر حفظ التقدم.",
+    };
+  }
+}
+
+export async function deleteLessonProgress(lessonId: string): Promise<{ error?: string }> {
+  if (!supabase || !lessonId) return {};
+  const user = await getAuthenticatedUser();
+  if (!user) return {};
+
+  const { error } = await supabase
+    .from("student_progress")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("lesson_id", lessonId);
+
+  return error ? { error: error.message } : {};
+}
+
+export async function resetAllStudentProgress(): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase غير مربوط بعد." };
+  const user = await getAuthenticatedUser();
+  if (!user) return { error: "يجب تسجيل الدخول أولاً." };
+
+  const { error } = await supabase
+    .from("student_progress")
+    .delete()
+    .eq("user_id", user.id);
+
+  return error ? { error: error.message } : {};
+}
+
+function mapStudentProfile(row: Record<string, unknown>): StudentProfileRecord {
+  const role: UserRole = row.role === "admin" ? "admin" : "student";
+  const tier: SubscriptionTier = row.subscription_tier === "paid" ? "paid" : "free";
+  const status: SubscriptionStatus =
+    row.subscription_status === "suspended"
+      ? "suspended"
+      : row.subscription_status === "expired"
+      ? "expired"
+      : "active";
+
+  return {
+    id: String(row.id),
+    email: String(row.email ?? ""),
+    full_name: String(row.full_name ?? ""),
+    phone: String(row.phone ?? ""),
+    role,
+    subscription_tier: tier,
+    subscription_status: status,
+    is_active: row.is_active === false ? false : true,
+    unlocked_modules: normalizeModuleCodeList(row.unlocked_modules),
+    paid_until: row.paid_until ? String(row.paid_until) : null,
+    admin_notes: String(row.admin_notes ?? ""),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
+
+export async function ensureStudentProfile(
+  user: User,
+  extra?: { full_name?: string; phone?: string }
+): Promise<void> {
+  if (!supabase || !user?.id) return;
+
+  try {
+    const { data: existing, error: readErr } = await supabase
+      .from("student_profiles")
+      .select("id")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (readErr || existing) return;
+
+    const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+    const fullName =
+      extra?.full_name?.trim() ||
+      (typeof meta.full_name === "string" ? meta.full_name.trim() : "");
+    const phone =
+      extra?.phone?.trim() ||
+      (typeof meta.phone === "string" ? meta.phone.trim() : "");
+
+    await supabase.from("student_profiles").insert({
+      id: user.id,
+      email: user.email ?? "",
+      full_name: fullName,
+      phone,
+    });
+  } catch {
+    // Ignore when student_profiles table is not yet created
+  }
+}
+
+function isPermissionDeniedError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return code === "42501" || msg.includes("permission denied");
+}
+
+export async function fetchCurrentUserProfile(): Promise<{
+  profile: StudentProfileRecord | null;
+  tableMissing: boolean;
+  permissionDenied?: boolean;
+}> {
+  if (!supabase) return { profile: null, tableMissing: false };
+
+  if (cachedProfileEntry && cachedProfileEntry.expiresAt > Date.now()) {
+    return cachedProfileEntry.value;
+  }
+  if (inflightProfilePromise) {
+    return inflightProfilePromise;
+  }
+
+  inflightProfilePromise = (async () => {
+    const user = await getAuthenticatedUser();
+    if (!user) {
+      const empty = { profile: null, tableMissing: false };
+      cachedProfileEntry = { value: empty, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+      return empty;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("student_profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (error) {
+        if (isMissingTableError(error)) {
+          return { profile: null, tableMissing: true };
+        }
+        if (isPermissionDeniedError(error)) {
+          return { profile: null, tableMissing: false, permissionDenied: true };
+        }
+        return { profile: null, tableMissing: false };
+      }
+
+      if (!data) {
+        await ensureStudentProfile(user);
+        const retry = await supabase
+          .from("student_profiles")
+          .select("*")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (retry.data) {
+          const result = { profile: mapStudentProfile(retry.data), tableMissing: false };
+          cachedProfileEntry = { value: result, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+          return result;
+        }
+        return { profile: null, tableMissing: false };
+      }
+
+      const result = { profile: mapStudentProfile(data), tableMissing: false };
+      cachedProfileEntry = { value: result, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+      return result;
+    } catch {
+      return { profile: null, tableMissing: false };
+    } finally {
+      inflightProfilePromise = null;
+    }
+  })();
+
+  return inflightProfilePromise;
+}
+
+export async function fetchPlatformAccessSettings(): Promise<{
+  settings: PlatformAccessSettings;
+  tableMissing: boolean;
+}> {
+  if (!supabase) {
+    return { settings: DEFAULT_PLATFORM_SETTINGS, tableMissing: false };
+  }
+
+  if (cachedSettingsEntry && cachedSettingsEntry.expiresAt > Date.now()) {
+    return cachedSettingsEntry.value;
+  }
+  if (inflightSettingsPromise) {
+    return inflightSettingsPromise;
+  }
+
+  inflightSettingsPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("platform_settings")
+        .select("*")
+        .eq("id", "global")
+        .maybeSingle();
+
+      if (error) {
+        return {
+          settings: DEFAULT_PLATFORM_SETTINGS,
+          tableMissing: isMissingTableError(error),
+        };
+      }
+
+      if (!data) {
+        const res = { settings: DEFAULT_PLATFORM_SETTINGS, tableMissing: false };
+        cachedSettingsEntry = { value: res, expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS };
+        return res;
+      }
+
+      const res = {
+        tableMissing: false,
+        settings: {
+          paid_mode_enabled:
+            typeof data.paid_mode_enabled === "boolean"
+              ? data.paid_mode_enabled
+              : DEFAULT_PLATFORM_SETTINGS.paid_mode_enabled,
+          free_lessons_require_login:
+            typeof data.free_lessons_require_login === "boolean"
+              ? data.free_lessons_require_login
+              : DEFAULT_PLATFORM_SETTINGS.free_lessons_require_login,
+          whatsapp_number:
+            typeof data.whatsapp_number === "string" && data.whatsapp_number.trim()
+              ? data.whatsapp_number.trim()
+              : DEFAULT_PLATFORM_SETTINGS.whatsapp_number,
+          whatsapp_display:
+            typeof data.whatsapp_display === "string" && data.whatsapp_display.trim()
+              ? data.whatsapp_display.trim()
+              : DEFAULT_PLATFORM_SETTINGS.whatsapp_display,
+          subscription_price_label:
+            typeof data.subscription_price_label === "string" &&
+            data.subscription_price_label.trim()
+              ? data.subscription_price_label.trim()
+              : DEFAULT_PLATFORM_SETTINGS.subscription_price_label,
+          invite_headline:
+            typeof data.invite_headline === "string" && data.invite_headline.trim()
+              ? data.invite_headline.trim()
+              : DEFAULT_PLATFORM_SETTINGS.invite_headline,
+          invite_description:
+            typeof data.invite_description === "string" && data.invite_description.trim()
+              ? data.invite_description.trim()
+              : DEFAULT_PLATFORM_SETTINGS.invite_description,
+        },
+      };
+      cachedSettingsEntry = { value: res, expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS };
+      return res;
+    } catch {
+      return { settings: DEFAULT_PLATFORM_SETTINGS, tableMissing: false };
+    } finally {
+      inflightSettingsPromise = null;
+    }
+  })();
+
+  return inflightSettingsPromise;
+}
+
+export async function updatePlatformAccessSettings(
+  settings: PlatformAccessSettings
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase غير مربوط بعد." };
+
+  const { error } = await supabase.from("platform_settings").upsert(
+    {
+      id: "global",
+      paid_mode_enabled: settings.paid_mode_enabled,
+      free_lessons_require_login: settings.free_lessons_require_login,
+      whatsapp_number: settings.whatsapp_number,
+      whatsapp_display: settings.whatsapp_display,
+      subscription_price_label: settings.subscription_price_label,
+      invite_headline: settings.invite_headline,
+      invite_description: settings.invite_description,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+
+  if (!error) {
+    cachedSettingsEntry = {
+      value: { settings, tableMissing: false },
+      expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+    };
+  }
+
+  return error ? { error: error.message } : {};
+}
+
+export async function fetchAllStudentProfiles(): Promise<{
+  profiles: StudentProfileRecord[];
+  tableMissing: boolean;
+  permissionDenied?: boolean;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { profiles: [], tableMissing: false, error: "Supabase غير مربوط بعد." };
+  }
+
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { profiles: [], tableMissing: false };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("student_profiles")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      const missing = isMissingTableError(error);
+      const denied = isPermissionDeniedError(error);
+      return {
+        profiles: [],
+        tableMissing: missing,
+        permissionDenied: denied,
+        error: error.message,
+      };
+    }
+
+    return {
+      profiles: (data ?? []).map((row) => mapStudentProfile(row)),
+      tableMissing: false,
+    };
+  } catch (err) {
+    return {
+      profiles: [],
+      tableMissing: false,
+      error: err instanceof Error ? err.message : "تعذر جلب لائحة المستخدمين.",
+    };
+  }
+}
+
+export async function updateStudentProfileAdmin(
+  id: string,
+  patch: Partial<
+    Pick<
+      StudentProfileRecord,
+      | "full_name"
+      | "phone"
+      | "role"
+      | "subscription_tier"
+      | "subscription_status"
+      | "is_active"
+      | "unlocked_modules"
+      | "paid_until"
+      | "admin_notes"
+    >
+  >
+): Promise<{ profile?: StudentProfileRecord; error?: string }> {
+  if (!supabase) return { error: "Supabase غير مربوط بعد." };
+
+  const normalizedPatch = {
+    ...patch,
+    ...(patch.unlocked_modules !== undefined
+      ? { unlocked_modules: normalizeModuleCodeList(patch.unlocked_modules) }
+      : {}),
+  };
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("student_profiles")
+    .update({
+      ...normalizedPatch,
+      updated_at: nowIso,
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
+
+  if (error) {
+    const msgLower = error.message.toLowerCase();
+    const isMissingColumn =
+      error.code === "42703" ||
+      msgLower.includes("is_active") ||
+      msgLower.includes("unlocked_modules");
+
+    if (isMissingColumn) {
+      const {
+        is_active: _omitActive,
+        unlocked_modules: _omitModules,
+        ...fallbackPatch
+      } = normalizedPatch;
+      const retry = await supabase
+        .from("student_profiles")
+        .update({
+          ...fallbackPatch,
+          updated_at: nowIso,
+        })
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (!retry.error && retry.data) {
+        return { profile: mapStudentProfile(retry.data) };
+      }
+      return { error: retry.error?.message ?? "تعذر تحديث بيانات المشترك." };
+    }
+
+    return { error: error.message ?? "تعذر تحديث بيانات المشترك." };
+  }
+
+  if (!data) {
+    return { error: "تعذر تحديث بيانات المشترك." };
+  }
+
+  return { profile: mapStudentProfile(data) };
+}
+
+

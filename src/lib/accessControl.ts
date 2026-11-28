@@ -1,0 +1,490 @@
+import type { LessonAccessLevel } from "../data/curriculum";
+
+export type UserRole = "student" | "admin";
+export type SubscriptionTier = "free" | "paid";
+export type SubscriptionStatus = "active" | "expired" | "suspended";
+
+export interface StudentProfileRecord {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  role: UserRole;
+  subscription_tier: SubscriptionTier;
+  subscription_status: SubscriptionStatus;
+  is_active: boolean;
+  unlocked_modules: string[];
+  paid_until: string | null;
+  admin_notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlatformAccessSettings {
+  paid_mode_enabled: boolean;
+  free_lessons_require_login: boolean;
+  whatsapp_number: string;
+  whatsapp_display: string;
+  subscription_price_label: string;
+  invite_headline: string;
+  invite_description: string;
+}
+
+export const DEFAULT_PLATFORM_SETTINGS: PlatformAccessSettings = {
+  paid_mode_enabled: true,
+  free_lessons_require_login: false,
+  whatsapp_number: "212647400201",
+  whatsapp_display: "0647400201",
+  subscription_price_label: "ابتداءً من 50 درهم / للموديل",
+  invite_headline: "فعّل الموديل اللي بغيتي فـ Gestion Bdarija",
+  invite_description:
+    "تقدر تفعّل كل موديل على حدا ولا جميع الموديلات عبر واتساب، وتستافد من الدروس التفاعلية وملخصات PDF.",
+};
+
+export type AccessDecisionReason =
+  | "admin"
+  | "paid_member"
+  | "free_lesson"
+  | "open_mode"
+  | "login_required"
+  | "paid_required"
+  | "expired"
+  | "suspended";
+
+export interface AccessDecision {
+  allowed: boolean;
+  reason: AccessDecisionReason;
+}
+
+export function normalizeModuleCodeList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim().toUpperCase();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+  }
+  return result;
+}
+
+export function isPaidSubscriptionActive(
+  profile: Pick<
+    StudentProfileRecord,
+    | "role"
+    | "subscription_tier"
+    | "subscription_status"
+    | "is_active"
+    | "unlocked_modules"
+    | "paid_until"
+  > | null,
+  moduleCode?: string
+): boolean {
+  if (!profile) return false;
+  if (profile.role === "admin") return true;
+  if (profile.is_active === false) return false;
+  if (profile.subscription_status !== "active") return false;
+
+  if (profile.paid_until) {
+    const expiry = new Date(profile.paid_until).getTime();
+    if (!Number.isNaN(expiry) && expiry <= Date.now()) {
+      return false;
+    }
+  }
+
+  const unlocked = normalizeModuleCodeList(profile.unlocked_modules);
+
+  if (moduleCode) {
+    const target = moduleCode.trim().toUpperCase();
+    if (unlocked.includes("ALL") || unlocked.includes("*") || unlocked.includes(target)) {
+      return true;
+    }
+    // Backward compatibility for legacy full-paid accounts created before per-module activation
+    return unlocked.length === 0 && profile.subscription_tier === "paid";
+  }
+
+  return unlocked.length > 0 || profile.subscription_tier === "paid";
+}
+
+export function evaluateLessonAccess(
+  lessonAccessLevel: LessonAccessLevel | undefined,
+  profile: StudentProfileRecord | null,
+  settings: PlatformAccessSettings,
+  isAuthenticated: boolean,
+  moduleCode?: string
+): AccessDecision {
+  const level: LessonAccessLevel = lessonAccessLevel === "paid" ? "paid" : "free";
+
+  if (profile?.role === "admin") {
+    return { allowed: true, reason: "admin" };
+  }
+
+  if (profile?.is_active === false || profile?.subscription_status === "suspended") {
+    return { allowed: false, reason: "suspended" };
+  }
+
+  if (!settings.paid_mode_enabled) {
+    if (settings.free_lessons_require_login && !isAuthenticated) {
+      return { allowed: false, reason: "login_required" };
+    }
+    return { allowed: true, reason: "open_mode" };
+  }
+
+  if (level === "free") {
+    if (settings.free_lessons_require_login && !isAuthenticated) {
+      return { allowed: false, reason: "login_required" };
+    }
+    return { allowed: true, reason: "free_lesson" };
+  }
+
+  // Paid lesson checks
+  if (!isAuthenticated) {
+    return { allowed: false, reason: "paid_required" };
+  }
+
+  if (profile) {
+    const hasAnyPaidConfig =
+      profile.subscription_tier === "paid" ||
+      normalizeModuleCodeList(profile.unlocked_modules).length > 0;
+
+    if (hasAnyPaidConfig) {
+      if (profile.subscription_status === "expired") {
+        return { allowed: false, reason: "expired" };
+      }
+      if (profile.paid_until) {
+        const expiry = new Date(profile.paid_until).getTime();
+        if (!Number.isNaN(expiry) && expiry <= Date.now()) {
+          return { allowed: false, reason: "expired" };
+        }
+      }
+    }
+
+    if (isPaidSubscriptionActive(profile, moduleCode)) {
+      return { allowed: true, reason: "paid_member" };
+    }
+  }
+
+  return { allowed: false, reason: "paid_required" };
+}
+
+export function normalizeWhatsAppDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "212647400201";
+  if (digits.startsWith("0") && digits.length === 10) {
+    return `212${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+export function buildWhatsAppSubscribeUrl(
+  settings: Pick<PlatformAccessSettings, "whatsapp_number" | "whatsapp_display">,
+  context?: {
+    email?: string | null;
+    fullName?: string | null;
+    moduleCode?: string | null;
+    moduleName?: string | null;
+    lessonTitle?: string | null;
+  }
+): string {
+  const digits = normalizeWhatsAppDigits(
+    settings.whatsapp_number || settings.whatsapp_display || "0647400201"
+  );
+
+  const lines = [
+    context?.moduleCode
+      ? `السلام عليكم، بغيت نفعّل موديل ${context.moduleCode} فـ منصة Gestion Bdarija.`
+      : "السلام عليكم، بغيت نشترك فـ منصة Gestion Bdarija باش نفتح الدروس المدفوعة.",
+  ];
+  if (context?.fullName?.trim()) {
+    lines.push(`الاسم: ${context.fullName.trim()}`);
+  }
+  if (context?.email?.trim()) {
+    lines.push(`البريد الإلكتروني: ${context.email.trim()}`);
+  }
+  if (context?.moduleCode?.trim()) {
+    const label = context.moduleName?.trim()
+      ? `${context.moduleCode.trim()} — ${context.moduleName.trim()}`
+      : context.moduleCode.trim();
+    lines.push(`الموديل المطلوب: ${label}`);
+  }
+  if (context?.lessonTitle?.trim()) {
+    lines.push(`الدرس: ${context.lessonTitle.trim()}`);
+  }
+
+  const encoded = encodeURIComponent(lines.join("\n"));
+  return `https://wa.me/${digits}?text=${encoded}`;
+}
+
+export const ADMIN_SQL_SETUP_SCRIPT = `-- 1) جدول ملفات المستخدمين والاشتراكات (student_profiles) + is_active + unlocked_modules
+create table if not exists public.student_profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null,
+  full_name text not null default '',
+  phone text not null default '',
+  role text not null default 'student' check (role in ('student', 'admin')),
+  subscription_tier text not null default 'free' check (subscription_tier in ('free', 'paid')),
+  subscription_status text not null default 'active' check (subscription_status in ('active', 'expired', 'suspended')),
+  is_active boolean not null default true,
+  unlocked_modules text[] not null default '{}'::text[],
+  paid_until timestamptz null,
+  admin_notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.student_profiles
+  add column if not exists is_active boolean not null default true;
+
+alter table public.student_profiles
+  add column if not exists unlocked_modules text[] not null default '{}'::text[];
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'users'
+  ) then
+    execute 'alter table public.users add column if not exists is_active boolean not null default true';
+  end if;
+end $$;
+
+-- 2) جدول إعدادات المنصة والوصول
+create table if not exists public.platform_settings (
+  id text primary key,
+  paid_mode_enabled boolean not null default true,
+  free_lessons_require_login boolean not null default false,
+  whatsapp_number text not null default '212647400201',
+  whatsapp_display text not null default '0647400201',
+  subscription_price_label text not null default 'ابتداءً من 50 درهم / للموديل',
+  invite_headline text not null default 'فعّل الموديل اللي بغيتي فـ Gestion Bdarija',
+  invite_description text not null default 'تقدر تفعّل كل موديل على حدا ولا جميع الموديلات عبر واتساب، وتستافد من الدروس التفاعلية وملخصات PDF.',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.platform_settings (id)
+values ('global')
+on conflict (id) do nothing;
+
+-- 3) عمود مستوى الوصول فـ جدول الدروس (مجاني أو مدفوع)
+alter table public.lessons
+  add column if not exists access_level text not null default 'free'
+  check (access_level in ('free', 'paid'));
+
+-- 4) دوال التحقق الأمني من المشرف وصلاحية كل موديل على حدا
+create or replace function public.is_gb_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.student_profiles
+    where id = auth.uid()
+      and role = 'admin'
+  );
+$$;
+
+drop policy if exists "Access controlled read lessons" on public.lessons;
+drop function if exists public.can_access_lesson(text);
+
+create or replace function public.can_access_lesson(
+  target_access_level text,
+  target_module_code text default null
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    case
+      when public.is_gb_admin() then true
+      when exists (
+        select 1 from public.student_profiles sp
+        where sp.id = auth.uid()
+          and (sp.is_active = false or sp.subscription_status = 'suspended')
+      ) then false
+      when coalesce((select paid_mode_enabled from public.platform_settings where id = 'global'), true) = false then
+        case
+          when coalesce((select free_lessons_require_login from public.platform_settings where id = 'global'), false) = true
+            then auth.uid() is not null
+          else true
+        end
+      when coalesce(target_access_level, 'free') = 'free' then
+        case
+          when coalesce((select free_lessons_require_login from public.platform_settings where id = 'global'), false) = true
+            then auth.uid() is not null
+          else true
+        end
+      else exists (
+        select 1
+        from public.student_profiles sp
+        where sp.id = auth.uid()
+          and sp.is_active = true
+          and sp.subscription_status = 'active'
+          and (sp.paid_until is null or sp.paid_until > now())
+          and (
+            (
+              target_module_code is not null
+              and upper(trim(target_module_code)) = any(coalesce(sp.unlocked_modules, '{}'::text[]))
+            )
+            or 'ALL' = any(coalesce(sp.unlocked_modules, '{}'::text[]))
+            or (
+              coalesce(array_length(sp.unlocked_modules, 1), 0) = 0
+              and sp.subscription_tier = 'paid'
+            )
+          )
+      )
+    end;
+$$;
+
+-- 5) تفعيل RLS ومنح الصلاحيات الأساسية للجداول والدوال
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.student_profiles to authenticated;
+grant select, insert, update, delete on table public.platform_settings to authenticated;
+grant select on table public.platform_settings to anon;
+grant select, insert, update, delete on table public.lessons to authenticated;
+grant select on table public.lessons to anon;
+grant execute on function public.is_gb_admin() to anon, authenticated;
+grant execute on function public.can_access_lesson(text, text) to anon, authenticated;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'modules'
+  ) then
+    execute 'grant select on table public.modules to anon, authenticated';
+  end if;
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'student_progress'
+  ) then
+    execute 'grant select, insert, update, delete on table public.student_progress to authenticated';
+  end if;
+end $$;
+
+alter table public.student_profiles enable row level security;
+alter table public.platform_settings enable row level security;
+alter table public.lessons enable row level security;
+
+drop policy if exists "Users read own profile" on public.student_profiles;
+create policy "Users read own profile"
+on public.student_profiles for select
+using (auth.uid() = id or public.is_gb_admin());
+
+drop policy if exists "Users insert own free profile" on public.student_profiles;
+create policy "Users insert own free profile"
+on public.student_profiles for insert
+with check (
+  auth.uid() = id
+  and role = 'student'
+  and subscription_tier = 'free'
+  and subscription_status = 'active'
+  and is_active = true
+  and coalesce(array_length(unlocked_modules, 1), 0) = 0
+);
+
+drop policy if exists "Admins manage all profiles" on public.student_profiles;
+create policy "Admins manage all profiles"
+on public.student_profiles for all
+using (public.is_gb_admin())
+with check (public.is_gb_admin());
+
+drop policy if exists "Public read platform settings" on public.platform_settings;
+create policy "Public read platform settings"
+on public.platform_settings for select
+using (true);
+
+drop policy if exists "Admins manage platform settings" on public.platform_settings;
+create policy "Admins manage platform settings"
+on public.platform_settings for all
+using (public.is_gb_admin())
+with check (public.is_gb_admin());
+
+-- 6) حماية الدروس المدفوعة على مستوى قاعدة البيانات (حسب الموديل ومستوى الدرس)
+drop policy if exists "Public read published lessons" on public.lessons;
+drop policy if exists "Access controlled read lessons" on public.lessons;
+create policy "Access controlled read lessons"
+on public.lessons for select
+using (
+  public.is_gb_admin()
+  or (is_published = true and public.can_access_lesson(access_level, module_code))
+);
+
+drop policy if exists "Admins manage lessons" on public.lessons;
+create policy "Admins manage lessons"
+on public.lessons for all
+using (public.is_gb_admin())
+with check (public.is_gb_admin());
+
+-- دالة عرض عناوين الدروس المنشورة (بدون تسريب محتوى الدروس المدفوعة)
+create or replace function public.get_module_lesson_catalog(p_module_code text)
+returns table (
+  id uuid,
+  module_code text,
+  title text,
+  subtitle_darija text,
+  access_level text,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    l.id,
+    l.module_code,
+    l.title,
+    coalesce(l.content->>'subtitle_darija', 'درس تفاعلي') as subtitle_darija,
+    coalesce(nullif(l.access_level, ''), l.content->>'access_level', 'free') as access_level,
+    l.created_at
+  from public.lessons l
+  where l.module_code = p_module_code
+    and l.is_published = true
+  order by l.created_at asc;
+$$;
+
+-- 7) إنشاء ملف الطالب تلقائياً عند التسجيل + استيراد الحسابات الحالية
+create or replace function public.handle_new_gb_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.student_profiles (id, email, full_name, phone)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    coalesce(new.raw_user_meta_data->>'phone', '')
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created_gb on auth.users;
+create trigger on_auth_user_created_gb
+after insert on auth.users
+for each row execute procedure public.handle_new_gb_user();
+
+insert into public.student_profiles (id, email, full_name, phone)
+select
+  id,
+  coalesce(email, ''),
+  coalesce(raw_user_meta_data->>'full_name', ''),
+  coalesce(raw_user_meta_data->>'phone', '')
+from auth.users
+on conflict (id) do nothing;
+
+-- 8) مهم: حول حسابك الشخصي إلى مشرف (بدّل الإيميل بإيميلك):
+-- update public.student_profiles set role = 'admin', subscription_tier = 'paid' where email = 'your-admin@email.com';
+`;

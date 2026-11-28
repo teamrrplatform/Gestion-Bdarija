@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { fetchCurrentUserProfile, supabase } from "../lib/supabase";
+import PWAInstallButton from "./PWAInstallButton";
+
+export default function Footer() {
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const checkAdmin = async () => {
+      const { profile } = await fetchCurrentUserProfile();
+      if (!active) return;
+      setIsAdmin(profile?.role === "admin");
+    };
+
+    void checkAdmin();
+
+    if (!supabase) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      void checkAdmin();
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  return (
+    <footer className="border-t border-slate-200 bg-white pb-16 md:pb-0">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:px-6">
+        <div className="flex items-center gap-2.5 font-extrabold text-slate-900">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-[11px] font-black text-white">
+            GB
+          </span>
+          <span dir="ltr">
+            Gestion <span className="text-blue-600">Bdarija</span>
+          </span>
+          <span className="text-slate-300" aria-hidden="true">
+            ·
+          </span>
+          <span className="text-xs font-medium text-slate-500">
+            منصة دروس التسيير والمحاسبة
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-semibold text-slate-600">
+          <Link to="/" className="transition-colors hover:text-blue-600">
+            الرئيسية
+          </Link>
+          <Link to="/modules" className="transition-colors hover:text-blue-600">
+            الموديلات
+          </Link>
+          <Link to="/dashboard" className="transition-colors hover:text-blue-600">
+            لوحة التقدم
+          </Link>
+          <Link to="/subscribe" className="transition-colors hover:text-blue-600">
+            الاشتراك
+          </Link>
+          {isAdmin && (
+            <>
+              <Link to="/admin/lessons" className="transition-colors hover:text-blue-600">
+                إدارة الدروس
+              </Link>
+              <Link to="/admin/users" className="transition-colors hover:text-blue-600">
+                إدارة المشتركين
+              </Link>
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <PWAInstallButton variant="compact" />
+          <p className="text-xs text-slate-400 tabular-nums">
+            © 2026 Gestion Bdarija. جميع الحقوق محفوظة.
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+}
