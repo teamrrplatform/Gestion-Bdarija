@@ -199,6 +199,7 @@ export function buildWhatsAppSubscribeUrl(
     moduleName?: string | null;
     lessonTitle?: string | null;
     intent?: "free_account" | "subscribe";
+    customMessage?: string | null;
   }
 ): string {
   const digits = normalizeWhatsAppDigits(
@@ -206,7 +207,9 @@ export function buildWhatsAppSubscribeUrl(
   );
 
   const lines = [
-    context?.moduleCode
+    context?.customMessage?.trim()
+      ? context.customMessage.trim()
+      : context?.moduleCode
       ? `السلام عليكم، بغيت تعاونوني فالمراجعة ديال موديل ${context.moduleCode} فـ منصة Gestion Bdarija.`
       : "السلام عليكم، بغيت تعاونوني فالمراجعة فـ منصة Gestion Bdarija.",
   ];
@@ -395,16 +398,18 @@ begin
 
     insert into public.modules (code, name, description)
     values
-      (
-        'FR-PRO',
-        'Français Professionnel',
-        'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).'
-      ),
-      (
-        'EN-PRO',
-        'Business English',
-        'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.'
-      )
+      ('M101', 'Métier et formation', 'اكتشاف قطاع التسيير، محيط المقاولة، ومسار التكوين والفرص المهنية.'),
+      ('M102', 'Droit fondamental', 'الأسس القانونية، القانون التجاري، قانون الالتزامات والعقود، والإطار القانوني للشركات.'),
+      ('M103', 'Management des organisations', 'هيكلة المقاولة، وظائف التسيير، التنظيم الإداري واتخاذ القرار.'),
+      ('M104', 'Comptabilité générale 1', 'المفاهيم الأساسية، الحصيلة (Bilan)، حساب العائدات والتكاليف (CPC) والقيود اليومية.'),
+      ('M105', 'Gestion électronique des données', 'إتقان الأدوات المكتبية (Excel المتقدم، Word) ومعالجة وتحليل المعطيات.'),
+      ('M106', 'Marketing', 'دراسة السوق، سلوك المستهلك، والمزيج التسويقي (4P).'),
+      ('M107', 'Comptabilité générale 2', 'أشغال نهاية السنة، الاهتلاكات (Amortissements)، المؤونات والتسويات المحاسبية.'),
+      ('M108', 'Écrits professionnels', 'تحرير الرسائل التجارية، التقارير، المحاضر ومذكرات المصلحة باحترافية.'),
+      ('M109', 'Statistique', 'الإحصاء الوصفي، تحليل المعطيات الرقمية، المتوسطات والمؤشرات الاقتصادية.'),
+      ('M110', 'Logiciel de Gestion Commerciale', 'التطبيق العملي على برمجيات التدبير (مثل Sage) للفوترة والمحاسبة.'),
+      ('FR-PRO', 'Français Professionnel', 'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).'),
+      ('EN-PRO', 'Business English', 'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.')
     on conflict (code) do nothing;
 
     select exists (select 1 from information_schema.columns where table_schema='public' and table_name='modules' and column_name='name_ar') into has_name_ar;

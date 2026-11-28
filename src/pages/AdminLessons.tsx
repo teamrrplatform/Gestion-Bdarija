@@ -907,7 +907,7 @@ export default function AdminLessons() {
                 : "border-red-200 bg-red-50 text-red-800"
             }`}
           >
-            <span>{statusMessage.text}</span>
+            <span className="whitespace-pre-line">{statusMessage.text}</span>
             <button
               type="button"
               onClick={() => setStatusMessage(null)}

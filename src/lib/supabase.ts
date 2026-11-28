@@ -840,6 +840,19 @@ function formatMissingModuleHint(moduleCode: string): string {
   return `الموديل "${normalizedCode}" مازال ما مسجلش فـ جدول modules فـ Supabase. نفّذ هاد السطر فـ Supabase SQL Editor وعاود الحفظ:\ninsert into public.modules (code, name, description) values ('${normalizedCode}', '${modName}', '${modDescription}') on conflict (code) do nothing;`;
 }
 
+function isUniqueViolationError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    code === "23505" ||
+    msg.includes("duplicate key") ||
+    msg.includes("unique constraint")
+  );
+}
+
 export async function createSupabaseLesson(
   payload: AdminLessonPayload
 ): Promise<{ lesson?: AdminLessonRecord; error?: string }> {
@@ -855,6 +868,11 @@ export async function createSupabaseLesson(
     module: normalizedModuleCode,
     access_level: accessLevel,
   };
+
+  const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
+  if (!modSync.ok) {
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
+  }
 
   const runInsert = async () => {
     let res = await supabase!
@@ -887,18 +905,13 @@ export async function createSupabaseLesson(
   let { data, error } = await runInsert();
 
   if (error && isForeignKeyModuleError(error)) {
-    const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
-    if (modSync.ok) {
-      const retried = await runInsert();
-      data = retried.data;
-      error = retried.error;
-    } else {
-      return { error: formatMissingModuleHint(normalizedModuleCode) };
-    }
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
   }
 
-  if (error && isForeignKeyModuleError(error)) {
-    return { error: formatMissingModuleHint(normalizedModuleCode) };
+  if (error && isUniqueViolationError(error)) {
+    return {
+      error: `كاين درس آخر مسجل بنفس العنوان (${payload.title}) فـ Supabase. بدّل العنوان شوية وعاود الحفظ.`,
+    };
   }
 
   if (error || !data) {
@@ -935,6 +948,11 @@ export async function updateSupabaseLesson(
     access_level: accessLevel,
   };
 
+  const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
+  if (!modSync.ok) {
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
+  }
+
   const runUpdate = async () => {
     let res = await supabase!
       .from("lessons")
@@ -968,18 +986,13 @@ export async function updateSupabaseLesson(
   let { data, error } = await runUpdate();
 
   if (error && isForeignKeyModuleError(error)) {
-    const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
-    if (modSync.ok) {
-      const retried = await runUpdate();
-      data = retried.data;
-      error = retried.error;
-    } else {
-      return { error: formatMissingModuleHint(normalizedModuleCode) };
-    }
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
   }
 
-  if (error && isForeignKeyModuleError(error)) {
-    return { error: formatMissingModuleHint(normalizedModuleCode) };
+  if (error && isUniqueViolationError(error)) {
+    return {
+      error: `كاين درس آخر مسجل بنفس العنوان (${payload.title}) فـ Supabase. بدّل العنوان شوية وعاود الحفظ.`,
+    };
   }
 
   if (error || !data) {

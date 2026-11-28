@@ -2,16 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
-  FileDown,
-  GraduationCap,
-  Target,
+  Crown,
+  Languages,
+  MessageCircle,
+  Users,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
-import { LESSONS_CATALOG, MODULES_CATALOG } from "../data/curriculum";
 import {
+  buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
   isPaidSubscriptionActive,
   type PlatformAccessSettings,
@@ -20,62 +22,28 @@ import {
 import {
   fetchAllStudentProgress,
   fetchCurrentUserProfile,
-  fetchModules,
   fetchPlatformAccessSettings,
-  fetchPublishedLessonCounts,
 } from "../lib/supabase";
-
-const QUICK_STEPS = [
-  {
-    step: "01",
-    title: "اختار الموديل",
-    short: "تصفح الموديلات وابدأ بالمجاني",
-    icon: Target,
-    accent: "bg-blue-50 text-blue-600",
-  },
-  {
-    step: "02",
-    title: "فهم بالدارجة وتمرن",
-    short: "مصطلحات فرنسية + تصحيح فوري",
-    icon: GraduationCap,
-    accent: "bg-emerald-50 text-emerald-700",
-  },
-  {
-    step: "03",
-    title: "حمل ملخص PDF",
-    short: "ورقة مراجعة جاهزة للامتحان",
-    icon: FileDown,
-    accent: "bg-amber-50 text-amber-700",
-  },
-];
 
 const STUDENT_REVIEWS = [
   {
     name: "سلمى",
-    context: "تدبير المقاولات · الدار البيضاء",
-    quote: "الشرح بالدارجة مع المصطلحات الفرنسية خلاني نفهم Le Bilan فـ نهار واحد.",
+    context: "ofppt· الدار البيضاء",
+    quote: "الشرح بالدارجة مع المصطلحات الفرنسية شكرا بزااف فهمت Le Bilan و la partie double فـ نهار واحد.",
   },
   {
     name: "يوسف شبهان",
-    context: "المحاسبة · فاس",
-    quote: "كل فكرة قصيرة وموراها سؤال بالتصحيح، وملخصات PDF نفعوني ليلة الامتحان.",
+    context: "ofppt · فاس",
+    quote: "زيدونا الحصص فالفرنسية بليييز 😥",
   },
   {
     name: "خديجة خديجة",
     context: "التكوين المهني · مراكش",
-    quote: "المنصة ساهلة ومنظمة فالتلفون وما فيهاش كترة التعقيد.",
+    quote: "وأخيرا شي حد تفكرنا 😅 ياريت تزيدونا حصص أكثر حتى فالفرنسية",
   },
 ];
 
 export default function Home() {
-  const [modulesCount, setModulesCount] = useState(MODULES_CATALOG.length);
-  const [lessonCounts, setLessonCounts] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
-    LESSONS_CATALOG.forEach((lesson) => {
-      initial[lesson.module_code] = (initial[lesson.module_code] ?? 0) + 1;
-    });
-    return initial;
-  });
   const [hasProgress, setHasProgress] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState<boolean | null>(null);
   const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(null);
@@ -86,17 +54,11 @@ export default function Home() {
   useEffect(() => {
     let mounted = true;
     Promise.all([
-      fetchModules(),
-      fetchPublishedLessonCounts(),
       fetchAllStudentProgress(),
       fetchCurrentUserProfile(),
       fetchPlatformAccessSettings(),
-    ]).then(([data, counts, progressResult, profileRes, settingsRes]) => {
+    ]).then(([progressResult, profileRes, settingsRes]) => {
       if (!mounted) return;
-      if (data.length > 0) {
-        setModulesCount(data.length);
-      }
-      setLessonCounts(counts);
       setIsSignedIn(progressResult.authenticated);
       setHasProgress(progressResult.authenticated && progressResult.records.length > 0);
       setUserProfile(profileRes.profile);
@@ -107,9 +69,26 @@ export default function Home() {
     };
   }, []);
 
-  const totalPublishedLessons = useMemo(
-    () => Object.values(lessonCounts).reduce((sum, count) => sum + count, 0),
-    [lessonCounts]
+  const freeCohortWhatsAppUrl = useMemo(
+    () =>
+      buildWhatsAppSubscribeUrl(platformSettings, {
+        email: userProfile?.email,
+        fullName: userProfile?.full_name,
+        customMessage:
+          "السلام عليكم، بغيت نحجز مقعد فـ المجموعة المجانية (5 متدربين) مع الحصة الأسبوعية فـ منصة Gestion Bdarija.",
+      }),
+    [platformSettings, userProfile?.email, userProfile?.full_name]
+  );
+
+  const paidCohortWhatsAppUrl = useMemo(
+    () =>
+      buildWhatsAppSubscribeUrl(platformSettings, {
+        email: userProfile?.email,
+        fullName: userProfile?.full_name,
+        customMessage:
+          "السلام عليكم، بغيت ننضم للمجموعة المدفوعة VIP (5 متدربين) مع المرافقة الشاملة والحصة الأسبوعية فـ الإنجليزية والفرنسية.",
+      }),
+    [platformSettings, userProfile?.email, userProfile?.full_name]
   );
 
   return (
@@ -117,41 +96,44 @@ export default function Home() {
       <Navbar />
 
       <main className="flex-1">
-        {/* CLEAN CENTERED HERO — SIMPLE & ORGANIZED */}
-        <section className="border-b border-slate-200 bg-gradient-to-b from-blue-50/75 via-white to-white">
-          <div className="mx-auto max-w-4xl px-4 py-12 text-center sm:px-6 sm:py-16">
-            <h1 className="text-balance text-3xl font-black leading-[1.25] text-slate-900 sm:text-5xl">
-             Gestion Des Entreprises{" "}
-              <span className="text-blue-600">بالدارجة وبكل بساطة</span>
-            </h1>
+        {/* REFINED HERO SECTION */}
+        <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-blue-50/90 via-white to-slate-50/40">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-3xl bg-gradient-to-b from-blue-200/35 via-emerald-100/20 to-transparent blur-3xl"
+          />
 
-            <p className="mx-auto mt-4 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-              شرح واضح بالدارجة مع المصطلحات الفرنسية، تمارين فورية بالتصحيح، وملخص PDF جاهز للامتحان.
+          <div className="relative mx-auto max-w-4xl px-4 py-11 text-center sm:px-6 sm:py-14">
+            <p className="text-xs font-extrabold tracking-wide text-blue-700 sm:text-sm">
+              منصة التسيير والمحاسبة بالدارجة · التكوين المهني والجامعة
             </p>
 
-            <div className="mt-7 flex justify-center">
+            <h1 className="mx-auto mt-3 max-w-3xl text-balance text-3xl font-black leading-[1.2] text-slate-950 sm:text-5xl">
+              Gestion Des Entreprises{" "}
+              <span className="bg-gradient-to-l from-blue-600 to-emerald-600 bg-clip-text text-transparent">
+                بالدارجة وبكل بساطة
+              </span>
+            </h1>
+
+            <p className="mx-auto mt-4 max-w-xl text-sm font-medium leading-7 text-slate-600 sm:text-base">
+              شرح واضح بالمصطلحات الفرنسية، تمارين فورية بالتصحيح، ومرافقة فـ أفواج صغيرة حتى يوم الامتحان.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
                 to="/modules"
-                className="inline-flex min-h-[50px] items-center gap-2.5 rounded-xl bg-blue-600 px-8 py-3.5 text-base font-bold text-white shadow-xs transition-colors hover:bg-blue-700 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="inline-flex min-h-[48px] items-center gap-2.5 rounded-xl bg-blue-600 px-7 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-700 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:text-base"
               >
-                ابدأ دابا
-                <ArrowLeft size={19} />
+                <span>ابدأ دابا</span>
+                <ArrowLeft size={18} />
               </Link>
-            </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-bold text-slate-600 tabular-nums">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-emerald-600" />
-                {modulesCount} موديلات ({totalPublishedLessons} دروس)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-blue-600" />
-                دارجة + مصطلحات فرنسية
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-amber-600" />
-                ملخصات PDF للتحميل
-              </span>
+              <a
+                href="#cohorts-heading"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-100 whitespace-nowrap"
+              >
+                <span>أفواج 5 متدربين</span>
+              </a>
             </div>
           </div>
         </section>
@@ -175,40 +157,145 @@ export default function Home() {
           </section>
         )}
 
-        {/* COMPACT 3-STEP STRIP (SHORT LABELS, NO PARAGRAPHS) */}
-        <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
-          <h2 className="mb-4 text-lg font-black text-slate-900 sm:text-xl">
-            كيفاش كتخدم المنصة؟
-          </h2>
+        <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6 sm:py-11">
+          {/* EXCLUSIVE SMALL COHORTS (5 FREE / 5 PAID) + WEEKLY FRENCH & ENGLISH SESSION */}
+          <section aria-labelledby="cohorts-heading">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2
+                id="cohorts-heading"
+                className="text-lg font-black text-slate-900 sm:text-xl"
+              >
+                أفواج مصغّرة (5 متدربين فقط)
+              </h2>
+              <span className="text-xs font-bold text-amber-700">
+                مقاعد محدودة · متابعة عن قرب
+              </span>
+            </div>
 
-          <div className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white md:grid-cols-3 md:divide-x md:divide-x-reverse md:divide-y-0">
-            {QUICK_STEPS.map((item) => {
-              const StepIcon = item.icon;
-              return (
-                <div
-                  key={item.step}
-                  className="flex items-center gap-3.5 p-5"
-                >
-                  <span
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${item.accent}`}
-                  >
-                    <StepIcon size={20} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-slate-900">
-                      <span className="ml-1.5 font-mono-num text-xs font-black text-blue-600">
-                        {item.step}.
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Free Cohort Card (5 Trainees) */}
+              <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                        <Users size={18} />
                       </span>
-                      {item.title}
-                    </p>
-                    <p className="mt-0.5 text-xs font-medium text-slate-500">
-                      {item.short}
-                    </p>
+                      <div>
+                        <h3 className="text-base font-black text-slate-900">
+                          المجموعة المجانية
+                        </h3>
+                        <p className="text-xs font-bold text-emerald-700 tabular-nums">
+                          5 متدربين فقط
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-base font-black text-slate-900">0 درهم</span>
                   </div>
+
+                  <ul className="mt-4 space-y-2 text-xs font-bold text-slate-700">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                      <span>الدروس المجانية + ملخصات PDF</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                      <span>مراجعة جماعية وسط فوج مصغّر</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                      <span>حصة أسبوعية (فرنسية + إنجليزية)</span>
+                    </li>
+                  </ul>
                 </div>
-              );
-            })}
-          </div>
+
+                <a
+                  href={freeCohortWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-900 transition-colors hover:bg-slate-100 whitespace-nowrap"
+                >
+                  <MessageCircle size={15} className="text-emerald-600" />
+                  <span>احجز مقعدك مجاناً</span>
+                </a>
+              </article>
+
+              {/* Paid Cohort Card (5 Trainees) — High-Contrast Dark + Gold */}
+              <article className="flex flex-col justify-between rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 p-5 text-white">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300">
+                        <Crown size={18} />
+                      </span>
+                      <div>
+                        <h3 className="text-base font-black text-white">
+                          المجموعة المدفوعة VIP
+                        </h3>
+                        <p className="text-xs font-bold text-amber-300 tabular-nums">
+                          5 متدربين فقط
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-extrabold text-amber-300 tabular-nums">
+                      {platformSettings.subscription_price_label}
+                    </span>
+                  </div>
+
+                  <ul className="mt-4 space-y-2 text-xs font-bold text-slate-100">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-amber-400" />
+                      <span>فتح كل الدروس + تصحيح الامتحانات</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-amber-400" />
+                      <span>ملخصات عالية الجودة وتمارين مصححة</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
+                      <span>اللغة الفرنسية والانجليزية فابور + حصة لغات أسبوعية</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <a
+                  href={paidCohortWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 transition-colors hover:bg-amber-300 whitespace-nowrap"
+                >
+                  <MessageCircle size={15} />
+                  <span>انضم للمجموعة VIP</span>
+                </a>
+              </article>
+            </div>
+
+            {/* Compact Weekly Language Bonus Strip */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-100/80 via-amber-50 to-emerald-50 px-5 py-3.5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/30 text-amber-900">
+                  <Languages size={18} />
+                </span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+                  <span className="inline-flex items-center gap-1 font-black text-slate-900">
+                    <CalendarClock size={14} className="text-amber-700" />
+                    <span>+ حصة أسبوعية مباشرة:</span>
+                  </span>
+                  <span className="font-bold text-slate-700">
+                    تطبيق الإنجليزية والفرنسية المهنية من الصفر
+                  </span>
+                </div>
+              </div>
+
+              <Link
+                to="/modules"
+                className="inline-flex items-center gap-1 text-xs font-black text-amber-900 transition-colors hover:text-slate-950 whitespace-nowrap shrink-0"
+              >
+                <span>شوف مسارات اللغات</span>
+                <ArrowLeft size={14} />
+              </Link>
+            </div>
+          </section>
 
           {/* Student Reviews */}
           <div className="mt-10">
