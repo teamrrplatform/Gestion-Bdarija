@@ -12,6 +12,7 @@ const Subscribe = lazy(() => import("./pages/Subscribe"));
 const Login = lazy(() => import("./pages/Login"));
 const AdminLessons = lazy(() => import("./pages/AdminLessons"));
 const AdminUsers = lazy(() => import("./pages/AdminUsers"));
+const AdminInstagramStudio = lazy(() => import("./pages/AdminInstagramStudio"));
 
 function PageLoader() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/admin/lessons" element={<AdminLessons />} />
           <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/studio" element={<AdminInstagramStudio />} />
           <Route path="/module/:moduleCode" element={<ModuleLessons />} />
           <Route
             path="/module/:moduleCode/lesson/:lessonId"

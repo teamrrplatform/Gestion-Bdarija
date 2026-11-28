@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Database,
+  Instagram,
   Layers,
   Lock,
   LogOut,
@@ -640,6 +641,13 @@ export default function AdminUsers() {
                 <Users size={14} />
                 إدارة المشتركين
               </span>
+              <Link
+                to="/admin/studio"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
+              >
+                <Instagram size={14} />
+                استوديو إنستغرام
+              </Link>
             </div>
 
             <button
