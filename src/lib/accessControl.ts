@@ -375,17 +375,58 @@ grant execute on function public.is_gb_admin() to anon, authenticated;
 grant execute on function public.can_access_lesson(text, text) to anon, authenticated;
 
 do $$
+declare
+  has_name_ar boolean;
+  has_desc boolean;
+  has_icon boolean;
+  has_pub boolean;
 begin
   if exists (
     select 1 from information_schema.tables
     where table_schema = 'public' and table_name = 'modules'
   ) then
     execute 'grant select on table public.modules to anon, authenticated';
-    insert into public.modules (code, name, name_ar, description, icon, is_published)
+    execute 'grant insert, update on table public.modules to authenticated';
+    execute 'alter table public.modules enable row level security';
+    execute 'drop policy if exists "Public read modules" on public.modules';
+    execute 'create policy "Public read modules" on public.modules for select using (true)';
+    execute 'drop policy if exists "Admins manage modules" on public.modules';
+    execute 'create policy "Admins manage modules" on public.modules for all using (public.is_gb_admin()) with check (public.is_gb_admin())';
+
+    insert into public.modules (code, name, description)
     values
-      ('FR-PRO', 'Français Professionnel', 'الفرنسية المهنية من الصفر', 'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).', 'Languages', true),
-      ('EN-PRO', 'Business English', 'الإنجليزية المهنية من الصفر', 'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.', 'Globe', true)
+      (
+        'FR-PRO',
+        'Français Professionnel',
+        'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).'
+      ),
+      (
+        'EN-PRO',
+        'Business English',
+        'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.'
+      )
     on conflict (code) do nothing;
+
+    select exists (select 1 from information_schema.columns where table_schema='public' and table_name='modules' and column_name='name_ar') into has_name_ar;
+    select exists (select 1 from information_schema.columns where table_schema='public' and table_name='modules' and column_name='description') into has_desc;
+    select exists (select 1 from information_schema.columns where table_schema='public' and table_name='modules' and column_name='icon') into has_icon;
+    select exists (select 1 from information_schema.columns where table_schema='public' and table_name='modules' and column_name='is_published') into has_pub;
+
+    if has_name_ar then
+      execute $q$update public.modules set name_ar = 'الفرنسية المهنية من الصفر' where code = 'FR-PRO' and coalesce(name_ar, '') = ''$q$;
+      execute $q$update public.modules set name_ar = 'الإنجليزية المهنية من الصفر' where code = 'EN-PRO' and coalesce(name_ar, '') = ''$q$;
+    end if;
+    if has_desc then
+      execute $q$update public.modules set description = 'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).' where code = 'FR-PRO' and coalesce(description, '') = ''$q$;
+      execute $q$update public.modules set description = 'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.' where code = 'EN-PRO' and coalesce(description, '') = ''$q$;
+    end if;
+    if has_icon then
+      execute $q$update public.modules set icon = 'Languages' where code = 'FR-PRO' and coalesce(icon, '') = ''$q$;
+      execute $q$update public.modules set icon = 'Globe' where code = 'EN-PRO' and coalesce(icon, '') = ''$q$;
+    end if;
+    if has_pub then
+      execute $q$update public.modules set is_published = true where code in ('FR-PRO', 'EN-PRO')$q$;
+    end if;
   end if;
   if exists (
     select 1 from information_schema.tables

@@ -733,6 +733,113 @@ export async function fetchAllAdminLessons(): Promise<{
   }
 }
 
+function isForeignKeyModuleError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    code === "23503" ||
+    msg.includes("lessons_module_code_fkey") ||
+    msg.includes("foreign key constraint")
+  );
+}
+
+function isMissingColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    msg.includes("column") ||
+    msg.includes("schema cache")
+  );
+}
+
+async function ensureModuleExistsInSupabase(moduleCode: string): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!supabase) {
+    return { ok: false, error: "Supabase غير مربوط." };
+  }
+
+  const normalizedCode = moduleCode.trim().toUpperCase();
+  const existing = await supabase
+    .from("modules")
+    .select("code")
+    .eq("code", normalizedCode)
+    .maybeSingle();
+
+  if (!existing.error && existing.data) {
+    return { ok: true };
+  }
+
+  const localMod = MODULES_CATALOG.find((m) => m.code.toUpperCase() === normalizedCode);
+  const modName = localMod?.name ?? normalizedCode;
+  const modDescription = localMod?.description?.trim() || modName;
+  const modIcon = localMod?.icon ?? "BookOpen";
+
+  let { error } = await supabase
+    .from("modules")
+    .upsert(
+      {
+        code: normalizedCode,
+        name: modName,
+        description: modDescription,
+        icon: modIcon,
+        is_published: true,
+      },
+      { onConflict: "code" }
+    );
+
+  if (error && isMissingColumnError(error)) {
+    const fallbackWithDesc = await supabase
+      .from("modules")
+      .upsert(
+        {
+          code: normalizedCode,
+          name: modName,
+          description: modDescription,
+        },
+        { onConflict: "code" }
+      );
+    error = fallbackWithDesc.error;
+
+    if (error && isMissingColumnError(error)) {
+      const minimal = await supabase
+        .from("modules")
+        .upsert(
+          {
+            code: normalizedCode,
+            name: modName,
+          },
+          { onConflict: "code" }
+        );
+      error = minimal.error;
+    }
+  }
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  cachedModulesEntry = null;
+  return { ok: true };
+}
+
+function formatMissingModuleHint(moduleCode: string): string {
+  const normalizedCode = moduleCode.trim().toUpperCase();
+  const localMod = MODULES_CATALOG.find((m) => m.code.toUpperCase() === normalizedCode);
+  const modName = (localMod?.name ?? normalizedCode).replace(/'/g, "''");
+  const modDescription = (localMod?.description?.trim() || modName).replace(/'/g, "''");
+  return `الموديل "${normalizedCode}" مازال ما مسجلش فـ جدول modules فـ Supabase. نفّذ هاد السطر فـ Supabase SQL Editor وعاود الحفظ:\ninsert into public.modules (code, name, description) values ('${normalizedCode}', '${modName}', '${modDescription}') on conflict (code) do nothing;`;
+}
+
 export async function createSupabaseLesson(
   payload: AdminLessonPayload
 ): Promise<{ lesson?: AdminLessonRecord; error?: string }> {
@@ -740,35 +847,58 @@ export async function createSupabaseLesson(
     return { error: "Supabase غير مربوط بعد. تأكد من ملف .env.local." };
   }
 
+  const normalizedModuleCode = payload.module_code.trim().toUpperCase();
   const accessLevel: LessonAccessLevel =
     payload.access_level ?? payload.content.access_level ?? "free";
-  const nextContent: LessonData = { ...payload.content, access_level: accessLevel };
+  const nextContent: LessonData = {
+    ...payload.content,
+    module: normalizedModuleCode,
+    access_level: accessLevel,
+  };
 
-  let { data, error } = await supabase
-    .from("lessons")
-    .insert({
-      module_code: payload.module_code,
-      title: payload.title,
-      is_published: payload.is_published,
-      access_level: accessLevel,
-      content: nextContent,
-    })
-    .select("id, module_code, title, is_published, created_at, content")
-    .single();
-
-  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-    const retry = await supabase
+  const runInsert = async () => {
+    let res = await supabase!
       .from("lessons")
       .insert({
-        module_code: payload.module_code,
+        module_code: normalizedModuleCode,
         title: payload.title,
         is_published: payload.is_published,
+        access_level: accessLevel,
         content: nextContent,
       })
       .select("id, module_code, title, is_published, created_at, content")
       .single();
-    data = retry.data;
-    error = retry.error;
+
+    if (res.error && (res.error.code === "42703" || res.error.message.includes("access_level"))) {
+      res = await supabase!
+        .from("lessons")
+        .insert({
+          module_code: normalizedModuleCode,
+          title: payload.title,
+          is_published: payload.is_published,
+          content: nextContent,
+        })
+        .select("id, module_code, title, is_published, created_at, content")
+        .single();
+    }
+    return res;
+  };
+
+  let { data, error } = await runInsert();
+
+  if (error && isForeignKeyModuleError(error)) {
+    const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
+    if (modSync.ok) {
+      const retried = await runInsert();
+      data = retried.data;
+      error = retried.error;
+    } else {
+      return { error: formatMissingModuleHint(normalizedModuleCode) };
+    }
+  }
+
+  if (error && isForeignKeyModuleError(error)) {
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
   }
 
   if (error || !data) {
@@ -796,37 +926,60 @@ export async function updateSupabaseLesson(
     return { error: "Supabase غير مربوط بعد. تأكد من ملف .env.local." };
   }
 
+  const normalizedModuleCode = payload.module_code.trim().toUpperCase();
   const accessLevel: LessonAccessLevel =
     payload.access_level ?? payload.content.access_level ?? "free";
-  const nextContent: LessonData = { ...payload.content, access_level: accessLevel };
+  const nextContent: LessonData = {
+    ...payload.content,
+    module: normalizedModuleCode,
+    access_level: accessLevel,
+  };
 
-  let { data, error } = await supabase
-    .from("lessons")
-    .update({
-      module_code: payload.module_code,
-      title: payload.title,
-      is_published: payload.is_published,
-      access_level: accessLevel,
-      content: nextContent,
-    })
-    .eq("id", id)
-    .select("id, module_code, title, is_published, created_at, content")
-    .single();
-
-  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-    const retry = await supabase
+  const runUpdate = async () => {
+    let res = await supabase!
       .from("lessons")
       .update({
-        module_code: payload.module_code,
+        module_code: normalizedModuleCode,
         title: payload.title,
         is_published: payload.is_published,
+        access_level: accessLevel,
         content: nextContent,
       })
       .eq("id", id)
       .select("id, module_code, title, is_published, created_at, content")
       .single();
-    data = retry.data;
-    error = retry.error;
+
+    if (res.error && (res.error.code === "42703" || res.error.message.includes("access_level"))) {
+      res = await supabase!
+        .from("lessons")
+        .update({
+          module_code: normalizedModuleCode,
+          title: payload.title,
+          is_published: payload.is_published,
+          content: nextContent,
+        })
+        .eq("id", id)
+        .select("id, module_code, title, is_published, created_at, content")
+        .single();
+    }
+    return res;
+  };
+
+  let { data, error } = await runUpdate();
+
+  if (error && isForeignKeyModuleError(error)) {
+    const modSync = await ensureModuleExistsInSupabase(normalizedModuleCode);
+    if (modSync.ok) {
+      const retried = await runUpdate();
+      data = retried.data;
+      error = retried.error;
+    } else {
+      return { error: formatMissingModuleHint(normalizedModuleCode) };
+    }
+  }
+
+  if (error && isForeignKeyModuleError(error)) {
+    return { error: formatMissingModuleHint(normalizedModuleCode) };
   }
 
   if (error || !data) {
@@ -960,21 +1113,34 @@ export async function seedBuiltInCurriculumToSupabase(): Promise<{
     content: { ...item.content, access_level: item.access_level },
   }));
 
-  let { data, error } = await supabase
-    .from("lessons")
-    .insert(rowsWithAccess)
-    .select("id");
+  const runSeed = async () => {
+    let res = await supabase!
+      .from("lessons")
+      .insert(rowsWithAccess)
+      .select("id");
 
-  if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-    const rowsFallback = LESSONS_CATALOG.map((item) => ({
-      module_code: item.module_code,
-      title: item.title,
-      is_published: true,
-      content: { ...item.content, access_level: item.access_level },
-    }));
-    const retry = await supabase.from("lessons").insert(rowsFallback).select("id");
-    data = retry.data;
-    error = retry.error;
+    if (res.error && (res.error.code === "42703" || res.error.message.includes("access_level"))) {
+      const rowsFallback = LESSONS_CATALOG.map((item) => ({
+        module_code: item.module_code,
+        title: item.title,
+        is_published: true,
+        content: { ...item.content, access_level: item.access_level },
+      }));
+      res = await supabase!.from("lessons").insert(rowsFallback).select("id");
+    }
+    return res;
+  };
+
+  let { data, error } = await runSeed();
+
+  if (error && isForeignKeyModuleError(error)) {
+    const uniqueCodes = Array.from(new Set(LESSONS_CATALOG.map((item) => item.module_code)));
+    for (const code of uniqueCodes) {
+      await ensureModuleExistsInSupabase(code);
+    }
+    const retried = await runSeed();
+    data = retried.data;
+    error = retried.error;
   }
 
   if (error) {
