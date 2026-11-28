@@ -69,7 +69,7 @@ export interface LessonData {
   nodes: ChatNode[];
 }
 
-export type ModuleCategory = "accounting" | "management" | "law_comm";
+export type ModuleCategory = "accounting" | "management" | "law_comm" | "languages";
 
 export interface ModuleRow {
   id?: number;
@@ -80,6 +80,8 @@ export interface ModuleRow {
   icon: string;
   category: ModuleCategory;
   categoryLabel: string;
+  isExtraTrack?: boolean;
+  freeForSubscribers?: boolean;
 }
 
 export interface LessonRow {
@@ -193,6 +195,32 @@ export const MODULES_CATALOG: ModuleRow[] = [
     icon: "Laptop",
     category: "accounting",
     categoryLabel: "المحاسبة والمالية",
+  },
+  {
+    id: 11,
+    code: "FR-PRO",
+    name: "Français Professionnel",
+    name_ar: "الفرنسية المهنية من الصفر",
+    description:
+      "تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).",
+    icon: "Languages",
+    category: "languages",
+    categoryLabel: "اللغات المهنية",
+    isExtraTrack: true,
+    freeForSubscribers: true,
+  },
+  {
+    id: 12,
+    code: "EN-PRO",
+    name: "Business English",
+    name_ar: "الإنجليزية المهنية من الصفر",
+    description:
+      "تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.",
+    icon: "Globe",
+    category: "languages",
+    categoryLabel: "اللغات المهنية",
+    isExtraTrack: true,
+    freeForSubscribers: false,
   },
 ];
 

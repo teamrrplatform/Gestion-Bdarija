@@ -9,6 +9,7 @@ const ModuleLessons = lazy(() => import("./pages/ModuleLessons"));
 const LessonPrototype = lazy(() => import("./pages/LessonPrototype"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Subscribe = lazy(() => import("./pages/Subscribe"));
+const Login = lazy(() => import("./pages/Login"));
 const AdminLessons = lazy(() => import("./pages/AdminLessons"));
 const AdminUsers = lazy(() => import("./pages/AdminUsers"));
 
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/modules" element={<Modules />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/subscribe" element={<Subscribe />} />
+          <Route path="/login" element={<Login />} />
           <Route path="/admin/lessons" element={<AdminLessons />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/module/:moduleCode" element={<ModuleLessons />} />

@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import PWAInstallButton from "../components/PWAInstallButton";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import { LESSONS_CATALOG, MODULES_CATALOG } from "../data/curriculum";
 import {
@@ -157,8 +156,8 @@ export default function Home() {
           </div>
         </section>
 
-        {/* COMPACT ACCOUNT / RESUME STRIP */}
-        {hasProgress ? (
+        {/* COMPACT RESUME STRIP ONLY WHEN STUDENT HAS SAVED PROGRESS */}
+        {hasProgress && (
           <section className="border-b border-blue-200 bg-blue-50/70">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
               <div className="flex items-center gap-2 text-sm font-bold text-blue-950">
@@ -174,22 +173,7 @@ export default function Home() {
               </Link>
             </div>
           </section>
-        ) : isSignedIn === false ? (
-          <section className="border-b border-blue-200 bg-blue-50/70">
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-              <span className="text-sm font-bold text-blue-950">
-                افتح حساب مجاني باش يتحفظ تقدمك ونقاطك.
-              </span>
-              <Link
-                to="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
-              >
-                دخول / حساب جديد
-                <ArrowLeft size={14} />
-              </Link>
-            </div>
-          </section>
-        ) : null}
+        )}
 
         {/* COMPACT 3-STEP STRIP (SHORT LABELS, NO PARAGRAPHS) */}
         <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
@@ -251,11 +235,9 @@ export default function Home() {
             </div>
           </div>
 
-          {/* PWA Install & Subscribe Banner */}
-          <div className="mt-8 space-y-5">
-            <PWAInstallButton variant="banner" />
-
-            {platformSettings.paid_mode_enabled && !isPaidSubscriptionActive(userProfile) && (
+          {/* Single Bottom WhatsApp Invite */}
+          {platformSettings.paid_mode_enabled && !isPaidSubscriptionActive(userProfile) && (
+            <div className="mt-8">
               <SubscribeInviteCard
                 variant="banner"
                 settings={platformSettings}
@@ -263,8 +245,8 @@ export default function Home() {
                 userName={userProfile?.full_name}
                 isAuthenticated={Boolean(isSignedIn)}
               />
-            )}
-          </div>
+            </div>
+          )}
         </section>
       </main>
 

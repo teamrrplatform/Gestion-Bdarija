@@ -10,12 +10,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   FileText,
+  Globe,
+  Languages,
   Laptop,
   Megaphone,
   Monitor,
   Scale,
-  Search,
-  X,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -30,6 +30,7 @@ import {
   fetchCurrentUserProfile,
   fetchModules,
   fetchPublishedLessonCounts,
+  supabase,
 } from "../lib/supabase";
 
 const iconComponents = {
@@ -42,6 +43,8 @@ const iconComponents = {
   FileText,
   ChartNoAxesCombined,
   Laptop,
+  Languages,
+  Globe,
 };
 
 const categoryAccentMap: Record<
@@ -60,17 +63,11 @@ const categoryAccentMap: Record<
     iconBox: "bg-amber-50 text-amber-700",
     codeText: "text-amber-700",
   },
+  languages: {
+    iconBox: "bg-indigo-50 text-indigo-700",
+    codeText: "text-indigo-700",
+  },
 };
-
-type FilterValue = "all" | "ready" | ModuleCategory;
-
-const filterTabs: { id: FilterValue; label: string }[] = [
-  { id: "all", label: "الكل" },
-  { id: "ready", label: "جاهزة دابا" },
-  { id: "accounting", label: "المحاسبة" },
-  { id: "management", label: "التدبير" },
-  { id: "law_comm", label: "القانون" },
-];
 
 export default function Modules() {
   const [modules, setModules] = useState<ModuleRow[]>(MODULES_CATALOG);
@@ -81,55 +78,208 @@ export default function Modules() {
     });
     return initial;
   });
-  const [activeCategory, setActiveCategory] = useState<FilterValue>("all");
-  const [searchQuery, setSearchQuery] = useState("");
   const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([
-      fetchModules(),
-      fetchPublishedLessonCounts(),
-      fetchCurrentUserProfile(),
-    ]).then(([data, counts, profileRes]) => {
-      if (!mounted) return;
-      if (data.length > 0) {
-        setModules(data);
-      }
-      setLessonCounts(counts);
-      setUserProfile(profileRes.profile);
+    const loadModulesPage = () => {
+      Promise.all([
+        fetchModules(),
+        fetchPublishedLessonCounts(),
+        fetchCurrentUserProfile(),
+      ]).then(([data, counts, profileRes]) => {
+        if (!mounted) return;
+        if (data.length > 0) {
+          setModules(data);
+        }
+        setLessonCounts(counts);
+        setUserProfile(profileRes.profile);
+      });
+    };
+
+    loadModulesPage();
+
+    if (!supabase) {
+      return () => {
+        mounted = false;
+      };
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      loadModulesPage();
     });
+
     return () => {
       mounted = false;
+      subscription.unsubscribe();
     };
   }, []);
 
   const getLessonCount = (code: string) => lessonCounts[code] ?? 0;
 
-  const filteredModules = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return modules.filter((mod) => {
-      const count = lessonCounts[mod.code] ?? 0;
-      const matchesCategory =
-        activeCategory === "all" ||
-        (activeCategory === "ready" ? count > 0 : mod.category === activeCategory);
-      const matchesSearch =
-        !query ||
-        mod.code.toLowerCase().includes(query) ||
-        mod.name.toLowerCase().includes(query) ||
-        mod.name_ar.toLowerCase().includes(query);
-      return matchesCategory && matchesSearch;
+  const sortByReady = (list: ModuleRow[]) =>
+    [...list].sort((a, b) => {
+      const countA = lessonCounts[a.code] ?? 0;
+      const countB = lessonCounts[b.code] ?? 0;
+      if (countA > 0 && countB === 0) return -1;
+      if (countA === 0 && countB > 0) return 1;
+      return 0;
     });
-  }, [modules, lessonCounts, activeCategory, searchQuery]);
+
+  const academicModules = useMemo(
+    () => sortByReady(modules.filter((m) => !m.isExtraTrack && m.category !== "languages")),
+    [modules, lessonCounts]
+  );
+
+  const extraModules = useMemo(
+    () => sortByReady(modules.filter((m) => m.isExtraTrack || m.category === "languages")),
+    [modules, lessonCounts]
+  );
+
+  const renderModuleCard = (module: ModuleRow) => {
+    const Icon = iconComponents[module.icon as keyof typeof iconComponents] ?? BookOpen;
+    const accent = categoryAccentMap[module.category] ?? categoryAccentMap.management;
+    const lessonsCount = getLessonCount(module.code);
+    const upperCode = module.code.trim().toUpperCase();
+    const isExtra = Boolean(
+      module.isExtraTrack ||
+        module.category === "languages" ||
+        upperCode === "FR-PRO" ||
+        upperCode === "EN-PRO"
+    );
+    const isUnlocked =
+      Boolean(userProfile) &&
+      userProfile?.role !== "admin" &&
+      isPaidSubscriptionActive(userProfile, module.code);
+    const isGreenModule = isUnlocked || (!isExtra && lessonsCount > 0);
+
+    const cardSurface = isGreenModule
+      ? "border-2 border-emerald-500 bg-gradient-to-br from-emerald-200 via-emerald-100 to-emerald-50 shadow-xs hover:border-emerald-600 hover:from-emerald-200 hover:to-emerald-100 focus-visible:outline-emerald-600"
+      : isExtra
+      ? "border-2 border-amber-500 bg-gradient-to-br from-amber-200 via-amber-100 to-yellow-100 shadow-xs hover:border-amber-600 hover:from-amber-300/70 hover:to-amber-100 focus-visible:outline-amber-600"
+      : "border border-blue-200 bg-white hover:border-blue-400 hover:bg-blue-50/45 focus-visible:outline-blue-600";
+
+    const iconSurface = isGreenModule
+      ? "bg-emerald-600 text-white shadow-xs"
+      : isExtra
+      ? "bg-amber-500 text-white shadow-xs"
+      : accent.iconBox;
+
+    const codeColor = isGreenModule
+      ? "text-emerald-900"
+      : isExtra
+      ? "text-amber-900"
+      : accent.codeText;
+
+    const titleColor = isGreenModule
+      ? "text-emerald-950 group-hover:text-emerald-800"
+      : isExtra
+      ? "text-amber-950 group-hover:text-amber-900"
+      : "text-blue-950 group-hover:text-blue-600";
+
+    const subtitleColor = isGreenModule
+      ? "text-emerald-900/85"
+      : isExtra
+      ? "text-amber-950/80"
+      : "text-slate-600";
+
+    const arrowColor = isGreenModule
+      ? "text-emerald-700 group-hover:text-emerald-950"
+      : isExtra
+      ? "text-amber-700 group-hover:text-amber-950"
+      : "text-slate-400 group-hover:text-blue-600";
+
+    return (
+      <button
+        key={module.code}
+        type="button"
+        onClick={() => navigate(`/module/${module.code}`)}
+        className={`group flex items-center gap-3.5 rounded-xl p-3.5 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 ${cardSurface}`}
+      >
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${iconSurface}`}
+        >
+          <Icon size={19} strokeWidth={1.9} />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold">
+            <span className={`font-mono-num ${codeColor}`}>{module.code}</span>
+            <span
+              className={
+                isGreenModule
+                  ? "text-emerald-400"
+                  : isExtra
+                  ? "text-amber-400"
+                  : "text-slate-300"
+              }
+              aria-hidden="true"
+            >
+              ·
+            </span>
+            {lessonsCount > 0 ? (
+              <span
+                className={`inline-flex items-center gap-1 tabular-nums ${
+                  isGreenModule
+                    ? "text-emerald-900"
+                    : isExtra
+                    ? "text-amber-900"
+                    : "text-emerald-700"
+                }`}
+              >
+                <CheckCircle2 size={12} />
+                {lessonsCount} {lessonsCount === 1 ? "درس" : "دروس"}
+              </span>
+            ) : (
+              <span className={isExtra && !isGreenModule ? "text-amber-800/80" : "text-slate-400"}>
+                قريباً
+              </span>
+            )}
+            {module.freeForSubscribers && !isUnlocked && (
+              <>
+                <span className="text-amber-400" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-emerald-800">مجاني للمشتركين</span>
+              </>
+            )}
+            {isUnlocked && (
+              <>
+                <span className="text-emerald-400" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-emerald-800">مفعّل</span>
+              </>
+            )}
+          </div>
+
+          <h2
+            dir="ltr"
+            className={`mt-0.5 truncate text-right text-sm font-extrabold transition-colors ${titleColor}`}
+          >
+            {module.name}
+          </h2>
+          <p className={`truncate text-xs font-semibold ${subtitleColor}`}>{module.name_ar}</p>
+        </div>
+
+        <ArrowLeft
+          size={16}
+          className={`shrink-0 transition-transform group-hover:-translate-x-0.5 ${arrowColor}`}
+        />
+      </button>
+    );
+  };
 
   return (
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
         {/* Clean Breadcrumb */}
-        <div className="mb-6 flex items-center justify-between gap-3 text-xs font-semibold text-slate-500">
+        <div className="mb-4 flex items-center text-xs font-semibold text-slate-500">
           <nav aria-label="مسار التنقل" className="flex items-center gap-2">
             <Link to="/" className="font-bold text-blue-600 hover:underline">
               الرئيسية
@@ -137,168 +287,45 @@ export default function Modules() {
             <ChevronLeft size={14} aria-hidden="true" />
             <span className="font-extrabold text-slate-900">الموديلات</span>
           </nav>
-
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline whitespace-nowrap"
-          >
-            تقدمي ونقاطي
-            <ArrowLeft size={13} />
-          </Link>
         </div>
 
-        {/* Clean Header & Search */}
-        <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
+        {/* Clean Header */}
+        <div className="mb-6 flex flex-col justify-between gap-2 border-b border-slate-200 pb-4 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">
-              الموديلات الدراسية
+              الموديلات والمسارات ({modules.length})
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              اختار الموديل ديالك وشوف الدروس اللي فيه.
+              اختار الموديل ديالك باش تفتح الدروس والملخصات ديالو.
             </p>
           </div>
-
-          <div className="relative">
-            <Search
-              size={16}
-              className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="بحث بالرمز أو الاسم..."
-              aria-label="ابحث في الموديلات"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:w-72"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="مسح البحث"
-                className="absolute left-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
         </div>
 
-        {/* Simple Single-Row Filter Tabs */}
-        <div
-          role="tablist"
-          aria-label="تصفية الموديلات"
-          className="mb-7 inline-flex flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1"
-        >
-          {filterTabs.map((tab) => {
-            const isActive = activeCategory === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveCategory(tab.id)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Clean Modules Grid */}
-        {filteredModules.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-            <p className="font-bold text-slate-700">ما لقيناش موديل بهاد البحث.</p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveCategory("all");
-                setSearchQuery("");
-              }}
-              className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
-            >
-              عرض الكل
-            </button>
+        {/* Curriculum Modules Grid */}
+        <section aria-label="الموديلات الدراسية">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {academicModules.map(renderModuleCard)}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredModules.map((module) => {
-              const Icon =
-                iconComponents[module.icon as keyof typeof iconComponents] ?? BookOpen;
-              const accent = categoryAccentMap[module.category] ?? categoryAccentMap.management;
-              const lessonsCount = getLessonCount(module.code);
+        </section>
 
-              return (
-                <button
-                  key={module.code}
-                  type="button"
-                  onClick={() => navigate(`/module/${module.code}`)}
-                  className="group flex flex-col justify-between rounded-2xl border border-blue-200 bg-blue-50/35 p-6 text-right transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:bg-blue-50/75 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                >
-                  <div>
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <span className={`font-mono-num text-xs font-extrabold ${accent.codeText}`}>
-                        {module.code} · {module.categoryLabel}
-                      </span>
+        {/* Non-Curriculum Professional Languages Section */}
+        {extraModules.length > 0 && (
+          <section aria-label="اللغات المهنية خارج المنهج" className="mt-9">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="text-lg font-black text-slate-900 sm:text-xl">
+                  اللغات المهنية من الصفر ({extraModules.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  مسارات إضافية خارج المنهج الدراسي لتطوير مستواك فالشغل — الفرنسية المهنية مجانية تلقائياً لكل مشترك.
+                </p>
+              </div>
+            </div>
 
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${accent.iconBox}`}
-                      >
-                        <Icon size={22} strokeWidth={1.9} />
-                      </div>
-                    </div>
-
-                    <h2
-                      dir="ltr"
-                      className="text-right text-base font-extrabold text-blue-900 transition-colors group-hover:text-blue-600"
-                    >
-                      {module.name}
-                    </h2>
-                    <p className="mt-1 text-sm font-bold text-slate-700">
-                      {module.name_ar}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between border-t border-blue-100 pt-4 text-xs font-bold">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {lessonsCount > 0 ? (
-                        <span className="inline-flex items-center gap-1.5 text-emerald-700 tabular-nums">
-                          <CheckCircle2 size={14} />
-                          {lessonsCount} {lessonsCount === 1 ? "درس جاهز" : "دروس جاهزة"}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">قريباً</span>
-                      )}
-                      {userProfile &&
-                        userProfile.role !== "admin" &&
-                        isPaidSubscriptionActive(userProfile, module.code) && (
-                          <span className="text-blue-600">· مفعّل فـ اشتراكك</span>
-                        )}
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition-colors whitespace-nowrap ${
-                        lessonsCount > 0
-                          ? "bg-blue-600 text-white group-hover:bg-blue-700"
-                          : "bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
-                      }`}
-                    >
-                      {lessonsCount > 0 ? "ادخل" : "عرض"}
-                      <ArrowLeft
-                        size={14}
-                        className="transition-transform group-hover:-translate-x-0.5"
-                      />
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {extraModules.map(renderModuleCard)}
+            </div>
+          </section>
         )}
       </main>
 

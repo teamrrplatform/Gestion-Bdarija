@@ -36,9 +36,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformAccessSettings = {
   whatsapp_number: "212647400201",
   whatsapp_display: "0647400201",
   subscription_price_label: "ابتداءً من 50 درهم / للموديل",
-  invite_headline: "فعّل الموديل اللي بغيتي فـ Gestion Bdarija",
+  invite_headline: "بغيتي نعاونوك فالمراجعة؟ تواصل معانا",
   invite_description:
-    "تقدر تفعّل كل موديل على حدا ولا جميع الموديلات عبر واتساب، وتستافد من الدروس التفاعلية وملخصات PDF.",
+    "صيفط لينا رسالة فـ واتساب ونعاونوك تفهم الدروس وتوجد للامتحان.",
 };
 
 export type AccessDecisionReason =
@@ -70,6 +70,14 @@ export function normalizeModuleCodeList(value: unknown): string[] {
   return result;
 }
 
+export const SUBSCRIBER_BONUS_MODULES = ["FR-PRO"] as const;
+
+export function isSubscriberBonusModule(moduleCode?: string): boolean {
+  if (!moduleCode) return false;
+  const clean = moduleCode.trim().toUpperCase();
+  return (SUBSCRIBER_BONUS_MODULES as readonly string[]).includes(clean);
+}
+
 export function isPaidSubscriptionActive(
   profile: Pick<
     StudentProfileRecord,
@@ -95,17 +103,21 @@ export function isPaidSubscriptionActive(
   }
 
   const unlocked = normalizeModuleCodeList(profile.unlocked_modules);
+  const hasAnyPaidAccess = unlocked.length > 0 || profile.subscription_tier === "paid";
 
   if (moduleCode) {
     const target = moduleCode.trim().toUpperCase();
     if (unlocked.includes("ALL") || unlocked.includes("*") || unlocked.includes(target)) {
       return true;
     }
+    if (isSubscriberBonusModule(target) && hasAnyPaidAccess) {
+      return true;
+    }
     // Backward compatibility for legacy full-paid accounts created before per-module activation
     return unlocked.length === 0 && profile.subscription_tier === "paid";
   }
 
-  return unlocked.length > 0 || profile.subscription_tier === "paid";
+  return hasAnyPaidAccess;
 }
 
 export function evaluateLessonAccess(
@@ -186,6 +198,7 @@ export function buildWhatsAppSubscribeUrl(
     moduleCode?: string | null;
     moduleName?: string | null;
     lessonTitle?: string | null;
+    intent?: "free_account" | "subscribe";
   }
 ): string {
   const digits = normalizeWhatsAppDigits(
@@ -194,8 +207,8 @@ export function buildWhatsAppSubscribeUrl(
 
   const lines = [
     context?.moduleCode
-      ? `السلام عليكم، بغيت نفعّل موديل ${context.moduleCode} فـ منصة Gestion Bdarija.`
-      : "السلام عليكم، بغيت نشترك فـ منصة Gestion Bdarija باش نفتح الدروس المدفوعة.",
+      ? `السلام عليكم، بغيت تعاونوني فالمراجعة ديال موديل ${context.moduleCode} فـ منصة Gestion Bdarija.`
+      : "السلام عليكم، بغيت تعاونوني فالمراجعة فـ منصة Gestion Bdarija.",
   ];
   if (context?.fullName?.trim()) {
     lines.push(`الاسم: ${context.fullName.trim()}`);
@@ -333,6 +346,14 @@ as $$
               target_module_code is not null
               and upper(trim(target_module_code)) = any(coalesce(sp.unlocked_modules, '{}'::text[]))
             )
+            or (
+              target_module_code is not null
+              and upper(trim(target_module_code)) = 'FR-PRO'
+              and (
+                coalesce(array_length(sp.unlocked_modules, 1), 0) > 0
+                or sp.subscription_tier = 'paid'
+              )
+            )
             or 'ALL' = any(coalesce(sp.unlocked_modules, '{}'::text[]))
             or (
               coalesce(array_length(sp.unlocked_modules, 1), 0) = 0
@@ -360,6 +381,11 @@ begin
     where table_schema = 'public' and table_name = 'modules'
   ) then
     execute 'grant select on table public.modules to anon, authenticated';
+    insert into public.modules (code, name, name_ar, description, icon, is_published)
+    values
+      ('FR-PRO', 'Français Professionnel', 'الفرنسية المهنية من الصفر', 'تعلّم الفرنسية المهنية من الصفر: التواصل فالشركة، كتابة الإيميلات، والمصطلحات العملية (مجاني للمشتركين).', 'Languages', true),
+      ('EN-PRO', 'Business English', 'الإنجليزية المهنية من الصفر', 'تعلّم الإنجليزية المهنية من الصفر: أساسيات الشغل، المحادثات اليومية، ومراسلات العمل.', 'Globe', true)
+    on conflict (code) do nothing;
   end if;
   if exists (
     select 1 from information_schema.tables
@@ -408,13 +434,27 @@ using (public.is_gb_admin())
 with check (public.is_gb_admin());
 
 -- 6) حماية الدروس المدفوعة على مستوى قاعدة البيانات (حسب الموديل ومستوى الدرس)
+update public.lessons
+set access_level = 'paid'
+where coalesce(content->>'access_level', '') = 'paid'
+  and access_level <> 'paid';
+
 drop policy if exists "Public read published lessons" on public.lessons;
 drop policy if exists "Access controlled read lessons" on public.lessons;
 create policy "Access controlled read lessons"
 on public.lessons for select
 using (
   public.is_gb_admin()
-  or (is_published = true and public.can_access_lesson(access_level, module_code))
+  or (
+    is_published = true
+    and public.can_access_lesson(
+      case
+        when access_level = 'paid' or coalesce(content->>'access_level', '') = 'paid' then 'paid'
+        else 'free'
+      end,
+      module_code
+    )
+  )
 );
 
 drop policy if exists "Admins manage lessons" on public.lessons;
@@ -443,10 +483,13 @@ as $$
     l.module_code,
     l.title,
     coalesce(l.content->>'subtitle_darija', 'درس تفاعلي') as subtitle_darija,
-    coalesce(nullif(l.access_level, ''), l.content->>'access_level', 'free') as access_level,
+    case
+      when l.access_level = 'paid' or coalesce(l.content->>'access_level', '') = 'paid' then 'paid'
+      else 'free'
+    end as access_level,
     l.created_at
   from public.lessons l
-  where l.module_code = p_module_code
+  where upper(trim(l.module_code)) = upper(trim(p_module_code))
     and l.is_published = true
   order by l.created_at asc;
 $$;

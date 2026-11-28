@@ -5,14 +5,13 @@ import {
   GraduationCap,
   LayoutDashboard,
   Menu,
-  MessageCircle,
   ShieldCheck,
   UserCheck,
   X,
 } from "lucide-react";
 import { isPaidSubscriptionActive } from "../lib/accessControl";
-import { fetchCurrentUserProfile, supabase } from "../lib/supabase";
-import PWAInstallButton from "./PWAInstallButton";
+import { fetchCurrentUserProfile, getAuthenticatedUser, supabase } from "../lib/supabase";
+import SubscribeAuthModal from "./SubscribeAuthModal";
 
 const NAV_SUBSCRIBED_CACHE_KEY = "gb_nav_is_subscribed";
 
@@ -26,7 +25,9 @@ function readCachedSubscribedState(): boolean {
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subscribeModalOpen, setSubscribeModalOpen] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState<boolean>(readCachedSubscribedState);
+  const [isSignedIn, setIsSignedIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const location = useLocation();
 
@@ -34,10 +35,14 @@ export default function Navbar() {
     let active = true;
 
     const syncUserState = async () => {
-      const { profile } = await fetchCurrentUserProfile();
+      const [user, { profile }] = await Promise.all([
+        getAuthenticatedUser(),
+        fetchCurrentUserProfile(),
+      ]);
       if (!active) return;
 
       const subscribed = isPaidSubscriptionActive(profile);
+      setIsSignedIn(Boolean(user));
       setIsSubscribed(subscribed);
       setIsAdmin(profile?.role === "admin");
 
@@ -74,7 +79,6 @@ export default function Navbar() {
   const isModules =
     location.pathname === "/modules" || location.pathname.startsWith("/module");
   const isDashboard = location.pathname === "/dashboard";
-  const isSubscribe = location.pathname === "/subscribe";
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   return (
@@ -130,26 +134,18 @@ export default function Navbar() {
             >
               الموديلات
             </Link>
-            <Link
-              to="/dashboard"
-              className={`whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
-                isDashboard
-                  ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
-                  : ""
-              }`}
-            >
-              تقدمي ونقاطي
-            </Link>
-            <Link
-              to="/subscribe"
-              className={`whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
-                isSubscribe
-                  ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
-                  : ""
-              }`}
-            >
-              الاشتراك
-            </Link>
+            {isSignedIn && (
+              <Link
+                to="/dashboard"
+                className={`whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
+                  isDashboard
+                    ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
+                    : ""
+                }`}
+              >
+                حسابي
+              </Link>
+            )}
             {isAdmin && (
               <Link
                 to="/admin/users"
@@ -165,7 +161,7 @@ export default function Navbar() {
             )}
           </nav>
 
-          {/* Zone 3: Consistent Top-Left CTA ("اشترك" or "حسابي") */}
+          {/* Zone 3: Consistent Top-Left CTA ("انضمام" or "حسابي") */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {isSubscribed ? (
               <Link
@@ -176,12 +172,13 @@ export default function Navbar() {
                 حسابي
               </Link>
             ) : (
-              <Link
-                to="/subscribe"
+              <button
+                type="button"
+                onClick={() => setSubscribeModalOpen(true)}
                 className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               >
-                اشترك
-              </Link>
+                انضمام
+              </button>
             )}
           </div>
         </div>
@@ -227,7 +224,6 @@ export default function Navbar() {
           </button>
         </div>
 
-        <p className="mb-2 px-1 text-xs font-bold text-blue-600">مسار التنقل السريع</p>
         <nav className="space-y-1.5">
           <Link
             to="/"
@@ -252,34 +248,23 @@ export default function Navbar() {
             }`}
           >
             <GraduationCap size={18} />
-            الموديلات الدراسية
+            الموديلات
           </Link>
 
-          <Link
-            to="/dashboard"
-            onClick={closeMenu}
-            className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
-              isDashboard
-                ? "border border-blue-200 bg-blue-50 text-blue-700"
-                : "text-slate-700 hover:bg-blue-50/50"
-            }`}
-          >
-            <LayoutDashboard size={18} />
-            تقدمي ونقاطي
-          </Link>
-
-          <Link
-            to="/subscribe"
-            onClick={closeMenu}
-            className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
-              isSubscribe
-                ? "border border-blue-200 bg-blue-50 text-blue-700"
-                : "text-slate-700 hover:bg-blue-50/50"
-            }`}
-          >
-            <MessageCircle size={18} />
-            الاشتراك
-          </Link>
+          {isSignedIn && (
+            <Link
+              to="/dashboard"
+              onClick={closeMenu}
+              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
+                isDashboard
+                  ? "border border-blue-200 bg-blue-50 text-blue-700"
+                  : "text-slate-700 hover:bg-blue-50/50"
+              }`}
+            >
+              <LayoutDashboard size={18} />
+              حسابي
+            </Link>
+          )}
 
           {isAdmin && (
             <Link
@@ -297,8 +282,7 @@ export default function Navbar() {
           )}
         </nav>
 
-        <div className="mt-auto space-y-2.5">
-          <PWAInstallButton variant="compact" className="w-full" />
+        <div className="mt-auto">
           {isSubscribed ? (
             <Link
               to="/dashboard"
@@ -309,16 +293,24 @@ export default function Navbar() {
               حسابي
             </Link>
           ) : (
-            <Link
-              to="/subscribe"
-              onClick={closeMenu}
+            <button
+              type="button"
+              onClick={() => {
+                closeMenu();
+                setSubscribeModalOpen(true);
+              }}
               className="flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700"
             >
-              اشترك
-            </Link>
+              انضمام
+            </button>
           )}
         </div>
       </aside>
+
+      <SubscribeAuthModal
+        open={subscribeModalOpen}
+        onClose={() => setSubscribeModalOpen(false)}
+      />
     </>
   );
 }

@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, Clock, Lock } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronLeft, Clock, Lock } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import PaidLessonModal from "../components/PaidLessonModal";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import type { LessonRow, ModuleRow } from "../data/curriculum";
 import {
   DEFAULT_PLATFORM_SETTINGS,
   evaluateLessonAccess,
   isPaidSubscriptionActive,
+  type AccessDecisionReason,
   type PlatformAccessSettings,
   type StudentProfileRecord,
 } from "../lib/accessControl";
@@ -59,6 +61,10 @@ export default function ModuleLessons() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [lockedPreview, setLockedPreview] = useState<{
+    lesson: LessonRow;
+    reason: AccessDecisionReason;
+  } | null>(null);
 
   const loadData = async () => {
     if (!moduleCode) return;
@@ -127,7 +133,7 @@ export default function ModuleLessons() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         {/* Clean Breadcrumb */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-slate-500">
+        <div className="mb-6 flex items-center text-xs font-semibold text-slate-500">
           <nav aria-label="مسار التنقل" className="flex items-center gap-2">
             <Link to="/" className="font-bold text-blue-600 hover:underline">
               الرئيسية
@@ -139,20 +145,33 @@ export default function ModuleLessons() {
             <ChevronLeft size={14} aria-hidden="true" />
             <span className="font-mono-num font-extrabold text-slate-900">{moduleCode}</span>
           </nav>
-
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline whitespace-nowrap"
-          >
-            تقدمي ونقاطي
-            <ArrowLeft size={13} />
-          </Link>
         </div>
 
         {/* Clean Module Header */}
-        <div className="mb-8 rounded-2xl border border-blue-200 bg-blue-50/40 p-6">
+        <div
+          className={`mb-8 rounded-2xl p-6 ${
+            isModuleUnlocked
+              ? "border-2 border-emerald-400 bg-gradient-to-br from-emerald-200/85 via-emerald-100 to-emerald-50"
+              : module?.isExtraTrack ||
+                module?.category === "languages" ||
+                moduleCode?.toUpperCase() === "FR-PRO" ||
+                moduleCode?.toUpperCase() === "EN-PRO"
+              ? "border-2 border-amber-400 bg-gradient-to-br from-amber-200/90 via-amber-100/95 to-yellow-100"
+              : "border border-blue-200 bg-blue-50/40"
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
-            <span className="font-mono-num text-blue-600">{moduleCode}</span>
+            <span
+              className={`font-mono-num ${
+                isModuleUnlocked
+                  ? "text-emerald-700"
+                  : module?.isExtraTrack || module?.category === "languages"
+                  ? "text-amber-800"
+                  : "text-blue-600"
+              }`}
+            >
+              {moduleCode}
+            </span>
             {module?.categoryLabel && (
               <>
                 <span aria-hidden="true">·</span>
@@ -167,27 +186,59 @@ export default function ModuleLessons() {
                 </span>
               </>
             )}
-            {isModuleUnlocked && (
+            {isModuleUnlocked ? (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-bold text-emerald-700">
-                  هاد الموديل مفعّل فـ اشتراكك
+                  {module?.freeForSubscribers
+                    ? "مفعّل مجاناً مع اشتراكك"
+                    : "هاد الموديل مفعّل فـ اشتراكك"}
                 </span>
               </>
+            ) : (
+              module?.freeForSubscribers && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-bold text-emerald-700">
+                    مجاني للمشتركين (خارج المنهج)
+                  </span>
+                </>
+              )
             )}
           </div>
 
           <h1
             dir={module ? "ltr" : "rtl"}
-            className={`mt-2 text-2xl font-black text-blue-950 sm:text-3xl ${
+            className={`mt-2 text-2xl font-black sm:text-3xl ${
               module ? "text-right" : ""
+            } ${
+              isModuleUnlocked
+                ? "text-emerald-950"
+                : module?.isExtraTrack || module?.category === "languages"
+                ? "text-amber-950"
+                : "text-blue-950"
             }`}
           >
             {loading ? "جاري التحميل..." : module?.name ?? "الموديل غير موجود"}
           </h1>
 
           {module?.name_ar && (
-            <p className="mt-1 text-base font-bold text-blue-700">{module.name_ar}</p>
+            <p
+              className={`mt-1 text-base font-bold ${
+                isModuleUnlocked
+                  ? "text-emerald-700"
+                  : module?.isExtraTrack || module?.category === "languages"
+                  ? "text-amber-800"
+                  : "text-blue-700"
+              }`}
+            >
+              {module.name_ar}
+            </p>
+          )}
+          {module?.description && (
+            <p className="mt-1.5 text-xs leading-6 text-slate-600 sm:text-sm">
+              {module.description}
+            </p>
           )}
         </div>
 
@@ -259,9 +310,13 @@ export default function ModuleLessons() {
                 <button
                   key={lesson.id}
                   type="button"
-                  onClick={() =>
-                    navigate(buildLessonPath(moduleCode || lesson.module_code, lesson))
-                  }
+                  onClick={() => {
+                    if (isLocked) {
+                      setLockedPreview({ lesson, reason: decision.reason });
+                      return;
+                    }
+                    navigate(buildLessonPath(moduleCode || lesson.module_code, lesson));
+                  }}
                   className={`group flex w-full items-center gap-4 rounded-2xl border p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                     isLocked
                       ? "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40"
@@ -313,9 +368,9 @@ export default function ModuleLessons() {
                       >
                         {lesson.access_level === "paid"
                           ? isLocked
-                            ? "للمشتركين"
-                            : "مفتوح باشتراكك"
-                          : "مجاني"}
+                            ? "غير مجاني · للمشتركين"
+                            : "مفتوح"
+                          : "مباشر"}
                       </span>
                       <span aria-hidden="true">·</span>
                       {status.completed ? (
@@ -325,7 +380,7 @@ export default function ModuleLessons() {
                       ) : status.started ? (
                         <span className="font-bold text-blue-600">قيد المتابعة</span>
                       ) : isLocked ? (
-                        <span>اضغط للاشتراك</span>
+                        <span>متاح بعد الانضمام</span>
                       ) : (
                         <span>جاهز</span>
                       )}
@@ -343,7 +398,7 @@ export default function ModuleLessons() {
                   >
                     <span>
                       {isLocked
-                        ? "اشترك"
+                        ? "انضمام"
                         : status.completed
                         ? "مراجعة"
                         : status.started
@@ -377,6 +432,18 @@ export default function ModuleLessons() {
       </main>
 
       <Footer />
+
+      <PaidLessonModal
+        lesson={lockedPreview?.lesson ?? null}
+        reason={lockedPreview?.reason}
+        moduleCode={moduleCode}
+        moduleName={module?.name_ar}
+        settings={platformSettings}
+        userEmail={userEmail}
+        userName={userProfile?.full_name}
+        isAuthenticated={isAuthenticated}
+        onClose={() => setLockedPreview(null)}
+      />
     </div>
   );
 }

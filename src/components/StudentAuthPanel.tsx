@@ -23,6 +23,7 @@ interface StudentAuthPanelProps {
   description?: string;
   onSuccess?: (user: User) => void;
   compact?: boolean;
+  defaultMode?: "signin" | "signup";
 }
 
 export default function StudentAuthPanel({
@@ -30,8 +31,9 @@ export default function StudentAuthPanel({
   description = "افتح حسابك باش يتحفظو دروسك ونقطك وتكمل قرايتك من أي هاتف أو حاسوب.",
   onSuccess,
   compact = false,
+  defaultMode = "signin",
 }: StudentAuthPanelProps) {
-  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">(defaultMode);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");

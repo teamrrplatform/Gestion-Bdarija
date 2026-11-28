@@ -142,7 +142,7 @@ export async function fetchModules(): Promise<ModuleRow[]> {
       return MODULES_CATALOG;
     }
 
-    const mapped = data.map((row) => {
+    const mapped: ModuleRow[] = data.map((row) => {
       const localMatch = MODULES_CATALOG.find((m) => m.code === row.code);
       return {
         ...localMatch,
@@ -150,7 +150,15 @@ export async function fetchModules(): Promise<ModuleRow[]> {
         name_ar: row.name_ar ?? localMatch?.name_ar ?? row.name,
         category: (row.category as ModuleRow["category"]) ?? localMatch?.category ?? "management",
         categoryLabel: row.categoryLabel ?? localMatch?.categoryLabel ?? "التكوين الأساسي",
+        isExtraTrack: localMatch?.isExtraTrack,
+        freeForSubscribers: localMatch?.freeForSubscribers,
       };
+    });
+    const existingCodes = new Set(mapped.map((m) => m.code.toUpperCase()));
+    MODULES_CATALOG.forEach((localMod) => {
+      if (!existingCodes.has(localMod.code.toUpperCase())) {
+        mapped.push(localMod);
+      }
     });
     cachedModulesEntry = {
       value: mapped,
@@ -171,29 +179,55 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
   module: ModuleRow | null;
   lessons: LessonRow[];
 }> {
-  const localModule = MODULES_CATALOG.find((m) => m.code === moduleCode) ?? null;
-  const localLessons = LESSONS_CATALOG.filter((l) => l.module_code === moduleCode);
+  const normalizedModuleCode = moduleCode.trim().toUpperCase();
+  const localModule = MODULES_CATALOG.find((m) => m.code === normalizedModuleCode) ?? null;
+  const localLessons = LESSONS_CATALOG.filter((l) => l.module_code === normalizedModuleCode);
 
   if (!supabase) {
     return { module: localModule, lessons: localLessons };
   }
 
   try {
-    const [{ data: moduleData }, { data: lessonData }, rpcRes] = await Promise.all([
+    const [{ data: moduleData }, lessonQueryRes, rpcRes] = await Promise.all([
       supabase
         .from("modules")
         .select("*")
-        .eq("code", moduleCode)
+        .eq("code", normalizedModuleCode)
         .eq("is_published", true)
         .maybeSingle(),
       supabase
         .from("lessons")
-        .select("id,module_code,title,created_at,content")
-        .eq("module_code", moduleCode)
+        .select("id,module_code,title,access_level,created_at,content")
+        .eq("module_code", normalizedModuleCode)
         .eq("is_published", true)
         .order("created_at", { ascending: true }),
-      supabase.rpc("get_module_lesson_catalog", { p_module_code: moduleCode }),
+      supabase.rpc("get_module_lesson_catalog", { p_module_code: normalizedModuleCode }),
     ]);
+
+    let lessonData = lessonQueryRes.data as Array<{
+      id: unknown;
+      module_code: unknown;
+      title: unknown;
+      access_level?: unknown;
+      created_at: unknown;
+      content: unknown;
+    }> | null;
+
+    if (
+      lessonQueryRes.error &&
+      (lessonQueryRes.error.code === "42703" ||
+        lessonQueryRes.error.message.includes("access_level"))
+    ) {
+      const fallback = await supabase
+        .from("lessons")
+        .select("id,module_code,title,created_at,content")
+        .eq("module_code", normalizedModuleCode)
+        .eq("is_published", true)
+        .order("created_at", { ascending: true });
+      lessonData = fallback.data
+        ? fallback.data.map((r) => ({ ...r, access_level: undefined }))
+        : null;
+    }
 
     const mergedModule = moduleData
       ? {
@@ -231,7 +265,7 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
           row.access_level === "paid" || content?.access_level === "paid" ? "paid" : "free";
         return {
           id: String(row.id),
-          module_code: moduleCode,
+          module_code: normalizedModuleCode,
           title: String(row.title),
           subtitle_darija:
             row.subtitle_darija || content?.subtitle_darija || "درس تفاعلي",
@@ -239,7 +273,7 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
           access_level: level,
           created_at: String(row.created_at),
           content: content ?? {
-            module: moduleCode,
+            module: normalizedModuleCode,
             title: String(row.title),
             subtitle_darija: row.subtitle_darija || "درس تفاعلي",
             access_level: level,
@@ -256,10 +290,12 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
         ? lessonData.map((row) => {
             const content = row.content as LessonData | undefined;
             const level: LessonAccessLevel =
-              content?.access_level === "paid" ? "paid" : "free";
+              row.access_level === "paid" || content?.access_level === "paid"
+                ? "paid"
+                : "free";
             return {
               id: String(row.id),
-              module_code: moduleCode,
+              module_code: normalizedModuleCode,
               title: String(row.title),
               subtitle_darija: content?.subtitle_darija ?? "درس تفاعلي",
               duration_min: 12,
@@ -304,6 +340,7 @@ export async function fetchLessonById(
     return { lesson: null, accessDenied: false, accessLevel: "free" };
   }
 
+  const normalizedModuleCode = moduleCode?.trim().toUpperCase();
   const decodedParam = decodeLessonParam(lessonParam).trim();
   const targetSlug = slugifyLessonTitle(decodedParam);
 
@@ -316,7 +353,7 @@ export async function fetchLessonById(
 
   const localLesson = LESSONS_CATALOG.find(
     (l) =>
-      (!moduleCode || l.module_code === moduleCode) &&
+      (!normalizedModuleCode || l.module_code === normalizedModuleCode) &&
       matchesLessonIdentifier(l.id, l.title)
   );
 
@@ -350,8 +387,11 @@ export async function fetchLessonById(
       let query = supabase
         .from("lessons")
         .select("id, title, access_level, content")
-        .eq("id", decodedParam)
-        .eq("module_code", moduleCode ?? "");
+        .eq("id", decodedParam);
+
+      if (normalizedModuleCode) {
+        query = query.eq("module_code", normalizedModuleCode);
+      }
 
       if (!isAdmin) {
         query = query.eq("is_published", true);
@@ -365,8 +405,10 @@ export async function fetchLessonById(
         let fallbackQuery = supabase
           .from("lessons")
           .select("id, title, content")
-          .eq("id", decodedParam)
-          .eq("module_code", moduleCode ?? "");
+          .eq("id", decodedParam);
+        if (normalizedModuleCode) {
+          fallbackQuery = fallbackQuery.eq("module_code", normalizedModuleCode);
+        }
         if (!isAdmin) {
           fallbackQuery = fallbackQuery.eq("is_published", true);
         }
@@ -380,7 +422,7 @@ export async function fetchLessonById(
       let query = supabase
         .from("lessons")
         .select("id, title, access_level, content")
-        .eq("module_code", moduleCode ?? "");
+        .eq("module_code", normalizedModuleCode ?? "");
 
       if (!isAdmin) {
         query = query.eq("is_published", true);
@@ -393,7 +435,7 @@ export async function fetchLessonById(
         let fallbackQuery = supabase
           .from("lessons")
           .select("id, title, content")
-          .eq("module_code", moduleCode ?? "");
+          .eq("module_code", normalizedModuleCode ?? "");
         if (!isAdmin) {
           fallbackQuery = fallbackQuery.eq("is_published", true);
         }
@@ -411,15 +453,16 @@ export async function fetchLessonById(
     const fetchedContent = data?.content as LessonData | undefined;
     const rowAccessLevel = data?.access_level;
     const resolvedModuleCode =
-      moduleCode ?? fetchedContent?.module ?? localLesson?.module_code;
+      normalizedModuleCode ?? fetchedContent?.module ?? localLesson?.module_code;
     let resolvedLessonId = data?.id
       ? String(data.id)
       : localLesson?.id ?? decodedParam;
 
     // If RLS hid a paid Supabase lesson row, inspect the public catalog RPC metadata
-    if (!data && !error && moduleCode) {
+    let catalogMatchedInDb = false;
+    if (!data && normalizedModuleCode) {
       const catalogRes = await supabase.rpc("get_module_lesson_catalog", {
-        p_module_code: moduleCode,
+        p_module_code: normalizedModuleCode,
       });
       if (!catalogRes.error && Array.isArray(catalogRes.data)) {
         const match = (
@@ -431,6 +474,7 @@ export async function fetchLessonById(
         ).find((item) => matchesLessonIdentifier(item.id, item.title));
 
         if (match) {
+          catalogMatchedInDb = true;
           resolvedLessonId = String(match.id);
           const catalogLevel: LessonAccessLevel =
             match.access_level === "paid" ? "paid" : "free";
@@ -439,7 +483,7 @@ export async function fetchLessonById(
             profile,
             settings,
             Boolean(authUser),
-            moduleCode
+            normalizedModuleCode
           );
           if (!catalogDecision.allowed) {
             return {
@@ -507,7 +551,7 @@ export async function fetchLessonById(
       }
     }
 
-    if (localLesson) {
+    if (localLesson && !catalogMatchedInDb) {
       const localDecision = evaluateLessonAccess(
         localLesson.access_level,
         profile,
@@ -542,11 +586,10 @@ export async function fetchLessonById(
       lessonId: resolvedLessonId,
     };
   } catch {
-    const level: LessonAccessLevel = localLesson?.access_level ?? "free";
     return {
-      lesson: localLesson?.content ?? null,
+      lesson: null,
       accessDenied: false,
-      accessLevel: level,
+      accessLevel: localLesson?.access_level ?? "free",
       lessonTitle: localLesson?.title,
       lessonId: localLesson?.id ?? decodedParam,
     };

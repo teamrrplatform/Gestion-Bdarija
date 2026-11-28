@@ -14,8 +14,11 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Globe,
   KeyRound,
+  Languages,
   Laptop,
+  LogIn,
   LogOut,
   Megaphone,
   Monitor,
@@ -26,7 +29,6 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import StudentAuthPanel from "../components/StudentAuthPanel";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import {
   LESSONS_CATALOG,
@@ -76,6 +78,8 @@ const iconComponents = {
   FileText,
   ChartNoAxesCombined,
   Laptop,
+  Languages,
+  Globe,
 };
 
 const categoryAccentMap: Record<
@@ -93,6 +97,10 @@ const categoryAccentMap: Record<
   law_comm: {
     iconBox: "bg-amber-50 text-amber-700",
     codeText: "text-amber-700",
+  },
+  languages: {
+    iconBox: "bg-indigo-50 text-indigo-700",
+    codeText: "text-indigo-700",
   },
 };
 
@@ -525,14 +533,37 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Auth Prompt when student is not logged in */}
+        {/* Optional WhatsApp Revision Help & Standalone Login Link when student is not logged in */}
         {authChecked && !authUser && (
-          <div className="mb-8">
-            <StudentAuthPanel
-              onSuccess={() => {
-                void loadProgressFromDb();
-              }}
-            />
+          <div className="mb-8 space-y-3 rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">
+                  بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                </h2>
+                <p className="mt-1 text-xs leading-6 text-slate-600">
+                  صيفط لينا رسالة فـ واتساب، ونعاونوك تفهم الدروس وتوجد للامتحان.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                <a
+                  href={`https://wa.me/${platformSettings.whatsapp_number || "212647400201"}?text=${encodeURIComponent("السلام عليكم، بغيت تعاونوني فالمراجعة فـ منصة Gestion Bdarija.")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap sm:w-auto"
+                >
+                  <span>تواصل فـ واتساب الآن</span>
+                  <ArrowLeft size={14} />
+                </a>
+                <Link
+                  to="/login?redirect=/dashboard"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap sm:w-auto"
+                >
+                  <LogIn size={14} className="text-blue-600" />
+                  <span>ديجا عندك حساب؟ سجل الدخول</span>
+                </Link>
+              </div>
+            </div>
           </div>
         )}
 
@@ -605,18 +636,20 @@ export default function Dashboard() {
           </section>
         )}
 
-        {/* Subscription Invite Banner for free/unsubscribed students */}
-        {platformSettings.paid_mode_enabled && !isPaidSubscriptionActive(userProfile) && (
-          <div className="mb-8">
-            <SubscribeInviteCard
-              variant="banner"
-              settings={platformSettings}
-              userEmail={authUser?.email ?? userProfile?.email}
-              userName={userProfile?.full_name}
-              isAuthenticated={Boolean(authUser)}
-            />
-          </div>
-        )}
+        {/* Invite Banner only for logged-in users who haven't unlocked all modules yet */}
+        {authUser &&
+          platformSettings.paid_mode_enabled &&
+          !isPaidSubscriptionActive(userProfile) && (
+            <div className="mb-8">
+              <SubscribeInviteCard
+                variant="banner"
+                settings={platformSettings}
+                userEmail={authUser.email ?? userProfile?.email}
+                userName={userProfile?.full_name}
+                isAuthenticated
+              />
+            </div>
+          )}
 
         {/* Missing table guidance if student_progress hasn't been created in Supabase yet */}
         {authUser && tableMissing && (
@@ -891,6 +924,18 @@ export default function Dashboard() {
                   iconComponents[module.icon as keyof typeof iconComponents] ?? BookOpen;
                 const accent =
                   categoryAccentMap[module.category] ?? categoryAccentMap.management;
+                const upperCode = module.code.trim().toUpperCase();
+                const isExtra = Boolean(
+                  module.isExtraTrack ||
+                    module.category === "languages" ||
+                    upperCode === "FR-PRO" ||
+                    upperCode === "EN-PRO"
+                );
+                const isUnlocked =
+                  Boolean(userProfile) &&
+                  userProfile?.role !== "admin" &&
+                  isPaidSubscriptionActive(userProfile, module.code);
+                const isGreenModule = isUnlocked || (!isExtra && total > 0);
 
                 const statusText =
                   total === 0
@@ -901,36 +946,84 @@ export default function Dashboard() {
                     ? "قيد المتابعة"
                     : `${total} ${total === 1 ? "درس جاهز" : "دروس جاهزة"}`;
 
+                const cardSurface = isGreenModule
+                  ? "border-2 border-emerald-500 bg-gradient-to-br from-emerald-200 via-emerald-100 to-emerald-50 hover:border-emerald-600 hover:from-emerald-200 hover:to-emerald-100 focus-visible:outline-emerald-600"
+                  : isExtra
+                  ? "border-2 border-amber-500 bg-gradient-to-br from-amber-200 via-amber-100 to-yellow-100 hover:border-amber-600 hover:from-amber-300/70 hover:to-amber-100 focus-visible:outline-amber-600"
+                  : "border border-blue-200 bg-blue-50/35 hover:border-blue-400 hover:bg-blue-50/75 focus-visible:outline-blue-600";
+
+                const iconSurface = isGreenModule
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : isExtra
+                  ? "bg-amber-500 text-white shadow-xs"
+                  : accent.iconBox;
+
+                const codeColor = isGreenModule
+                  ? "text-emerald-900"
+                  : isExtra
+                  ? "text-amber-900"
+                  : accent.codeText;
+
+                const titleColor = isGreenModule
+                  ? "text-emerald-950 group-hover:text-emerald-800"
+                  : isExtra
+                  ? "text-amber-950 group-hover:text-amber-900"
+                  : "text-blue-900 group-hover:text-blue-600";
+
+                const dividerBorder = isGreenModule
+                  ? "border-emerald-300/70"
+                  : isExtra
+                  ? "border-amber-300/70"
+                  : "border-blue-100";
+
+                const actionSurface = isGreenModule
+                  ? "bg-emerald-600 group-hover:bg-emerald-700"
+                  : isExtra
+                  ? "bg-amber-600 group-hover:bg-amber-700"
+                  : "bg-blue-600 group-hover:bg-blue-700";
+
                 return (
                   <button
                     key={module.code}
                     type="button"
                     onClick={() => navigate(`/module/${module.code}`)}
-                    className="group flex flex-col justify-between rounded-2xl border border-blue-200 bg-blue-50/35 p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:bg-blue-50/75 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    className={`group flex flex-col justify-between rounded-2xl p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 ${cardSurface}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
-                          <span className={`font-mono-num ${accent.codeText}`}>
+                          <span className={`font-mono-num ${codeColor}`}>
                             {module.code}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span
                             className={
-                              isCompleted
-                                ? "text-emerald-700"
-                                : isActive
-                                ? "text-blue-600"
+                              isGreenModule
+                                ? "text-emerald-800"
+                                : isExtra
+                                ? "text-amber-900"
                                 : "text-slate-500"
                             }
                           >
                             {statusText}
                           </span>
+                          {module.freeForSubscribers && !isUnlocked && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-emerald-800">مجاني للمشتركين</span>
+                            </>
+                          )}
+                          {isUnlocked && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-emerald-800">مفعّل</span>
+                            </>
+                          )}
                         </div>
 
                         <h3
                           dir="ltr"
-                          className="mt-1.5 truncate text-right text-base font-extrabold text-blue-900 transition-colors group-hover:text-blue-600"
+                          className={`mt-1.5 truncate text-right text-base font-extrabold transition-colors ${titleColor}`}
                         >
                           {module.name}
                         </h3>
@@ -940,13 +1033,13 @@ export default function Dashboard() {
                       </div>
 
                       <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${accent.iconBox}`}
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${iconSurface}`}
                       >
                         <Icon size={21} strokeWidth={1.9} />
                       </div>
                     </div>
 
-                    <div className="mt-4 border-t border-blue-100 pt-3.5">
+                    <div className={`mt-4 border-t pt-3.5 ${dividerBorder}`}>
                       <div className="mb-2 flex items-center justify-between text-xs font-bold">
                         <span className="text-slate-600 tabular-nums">
                           {total > 0 ? `${completed}/${total} دروس (${percent}%)` : "قريباً"}
@@ -957,7 +1050,9 @@ export default function Dashboard() {
                               {points} نقطة
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-white transition-colors group-hover:bg-blue-700 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 text-white transition-colors whitespace-nowrap ${actionSurface}`}
+                          >
                             <span>فتح</span>
                             <ArrowLeft
                               size={13}
@@ -968,11 +1063,9 @@ export default function Dashboard() {
                       </div>
 
                       {total > 0 && (
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-200/70">
                           <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isCompleted ? "bg-emerald-600" : "bg-blue-600"
-                            }`}
+                            className="h-full rounded-full bg-emerald-600 transition-all duration-300"
                             style={{ width: `${percent}%` }}
                           />
                         </div>

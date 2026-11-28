@@ -61,10 +61,10 @@ export default function Footer() {
             الموديلات
           </Link>
           <Link to="/dashboard" className="transition-colors hover:text-blue-600">
-            لوحة التقدم
+            حسابي
           </Link>
           <Link to="/subscribe" className="transition-colors hover:text-blue-600">
-            الاشتراك
+            انضمام
           </Link>
           {isAdmin && (
             <>

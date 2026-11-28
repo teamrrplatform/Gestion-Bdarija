@@ -13,6 +13,7 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  MessageCircle,
   RotateCcw,
   Send,
   Sparkles,
@@ -22,7 +23,6 @@ import {
 import { Link, useParams } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
 import Navbar from "../components/Navbar";
-import StudentAuthPanel from "../components/StudentAuthPanel";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import {
   DEFAULT_CHAT,
@@ -32,6 +32,7 @@ import {
   type LessonData,
 } from "../data/curriculum";
 import {
+  buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
   type AccessDecisionReason,
   type PlatformAccessSettings,
@@ -122,7 +123,6 @@ export default function LessonPrototype() {
   const [lessonNotFound, setLessonNotFound] = useState(false);
   const [accessReason, setAccessReason] = useState<AccessDecisionReason>("paid_required");
   const [deniedLessonTitle, setDeniedLessonTitle] = useState<string | undefined>(undefined);
-  const [showAuthModal, setShowAuthModal] = useState(false);
   const [dbTableMissing, setDbTableMissing] = useState(false);
 
   const [currentNodeIdx, setCurrentNodeIdx] = useState(0);
@@ -139,7 +139,6 @@ export default function LessonPrototype() {
   // Interactive widget states
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeSideTab, setActiveSideTab] = useState<SideTab>("notes");
-  const [showQuickGuide, setShowQuickGuide] = useState(true);
   const [flippedVocab, setFlippedVocab] = useState<Record<string, boolean>>({});
   const [revealedCalcSteps, setRevealedCalcSteps] = useState<Record<string, number>>({});
   const [highlightedCorrectChoice, setHighlightedCorrectChoice] = useState<string | null>(null);
@@ -472,7 +471,7 @@ export default function LessonPrototype() {
   };
 
   useEffect(() => {
-    if (!isHydrated || accessDenied || lessonNotFound) return;
+    if (!isLessonLoaded || !isHydrated || accessDenied || lessonNotFound) return;
 
     if (progressRestored) {
       return;
@@ -1530,7 +1529,14 @@ export default function LessonPrototype() {
     <div dir="rtl" className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
       <Navbar />
 
-      {accessDenied ? (
+      {!authChecked || !isLessonLoaded ? (
+        <main className="flex flex-1 items-center justify-center px-4 py-10">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="h-9 w-9 animate-spin rounded-full border-3 border-slate-200 border-t-blue-600" />
+            <p className="text-xs font-bold text-slate-600">جاري تحميل الدرس...</p>
+          </div>
+        </main>
+      ) : accessDenied ? (
         <main className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
           <SubscribeInviteCard
             variant="gate"
@@ -1541,7 +1547,6 @@ export default function LessonPrototype() {
             userEmail={authUser?.email ?? userProfile?.email}
             userName={userProfile?.full_name}
             isAuthenticated={Boolean(authUser)}
-            onOpenAuth={() => setShowAuthModal(true)}
           />
         </main>
       ) : lessonNotFound ? (
@@ -1634,46 +1639,11 @@ export default function LessonPrototype() {
           </div>
         </div>
 
-        {authChecked && !authUser && (
-          <div className="border-t border-amber-200/80 bg-amber-50/90">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-amber-950 sm:px-6">
-              <p className="font-semibold">
-                سجل الدخول باش تحفظ نقطك فـ حسابك.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowAuthModal(true)}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap"
-              >
-                دخول / حساب جديد
-              </button>
-            </div>
-          </div>
-        )}
-
         {authUser && dbTableMissing && (
           <div className="border-t border-amber-200 bg-amber-50">
             <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 text-xs font-bold text-amber-900 sm:px-6">
               <AlertTriangle size={14} className="shrink-0" />
               <span>جدول student_progress مازال ما تنشأش فـ Supabase لحفظ التقدم.</span>
-            </div>
-          </div>
-        )}
-
-        {showQuickGuide && (
-          <div className="border-t border-blue-200/80 bg-blue-50/90">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs text-blue-950 sm:px-6">
-              <p className="leading-5">
-                اقرا الشرح وضغط ديما على الزر لتحت باش تكمل الدرس.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowQuickGuide(false)}
-                aria-label="إخفاء النصيحة"
-                className="shrink-0 rounded p-1 text-blue-700 hover:bg-blue-100 hover:text-blue-950"
-              >
-                <X size={14} />
-              </button>
             </div>
           </div>
         )}
@@ -1759,44 +1729,66 @@ export default function LessonPrototype() {
           {/* Sticky Bottom Action Area */}
           <div className="border-t border-slate-200 bg-slate-50 p-4">
             {isEnded ? (
-              <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 size={24} className="shrink-0 text-emerald-700" />
-                  <div>
-                    <p className="text-sm font-extrabold text-emerald-950">
-                      تبارك الله! كملتي هاد الدرس
-                    </p>
-                    <p className="text-xs text-emerald-800 tabular-nums">
-                      النقاط: {score}
-                    </p>
+              <div className="space-y-2.5">
+                <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle2 size={24} className="shrink-0 text-emerald-700" />
+                    <div>
+                      <p className="text-sm font-extrabold text-emerald-950">
+                        تبارك الله! كملتي هاد الدرس
+                      </p>
+                      <p className="text-xs text-emerald-800 tabular-nums">
+                        النقاط: {score}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isDownloading}
+                      onClick={() => void handleDownloadWorksheet()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                    >
+                      <Download size={14} />
+                      {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
+                    </button>
+                    <Link
+                      to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                    >
+                      <ArrowRight size={14} />
+                      الدروس
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleRestartLesson}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      <RotateCcw size={14} />
+                      إعادة
+                    </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isDownloading}
-                    onClick={() => void handleDownloadWorksheet()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
-                  >
-                    <Download size={14} />
-                    {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
-                  </button>
-                  <Link
-                    to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
-                  >
-                    <ArrowRight size={14} />
-                    الدروس
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleRestartLesson}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-                  >
-                    <RotateCcw size={14} />
-                    إعادة
-                  </button>
-                </div>
+
+                {!authUser && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+                    <span className="font-bold text-slate-800">
+                      بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                    </span>
+                    <a
+                      href={buildWhatsAppSubscribeUrl(platformSettings, {
+                        moduleCode,
+                        lessonTitle: lesson.title,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                    >
+                      <MessageCircle size={13} />
+                      تواصل فـ واتساب الآن
+                    </a>
+                  </div>
+                )}
               </div>
             ) : showChoices ? (
               <div className="space-y-2.5">
@@ -1906,34 +1898,6 @@ export default function LessonPrototype() {
         <div className="min-h-0 flex-1">{renderSidePanelContent()}</div>
       </aside>
         </>
-      )}
-
-      {/* Student Auth Modal for Cloud Progress Sync */}
-      {showAuthModal && (
-        <div
-          onClick={() => setShowAuthModal(false)}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => setShowAuthModal(false)}
-              aria-label="إغلاق نافذة تسجيل الدخول"
-              className="absolute left-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-            >
-              <X size={16} />
-            </button>
-            <StudentAuthPanel
-              compact
-              onSuccess={() => {
-                setShowAuthModal(false);
-              }}
-            />
-          </div>
-        </div>
       )}
     </div>
   );
