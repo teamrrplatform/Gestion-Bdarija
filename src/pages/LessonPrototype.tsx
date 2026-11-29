@@ -65,6 +65,8 @@ interface RenderedMessage {
 
 type SideTab = "notes" | "worksheet" | "json";
 
+const MAX_TEACHER_MESSAGES_PER_STEP = 2;
+
 const getCurrentTime = () =>
   new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -127,6 +129,7 @@ export default function LessonPrototype() {
   const [dbTableMissing, setDbTableMissing] = useState(false);
 
   const [currentNodeIdx, setCurrentNodeIdx] = useState(0);
+  const [nodeMsgCursor, setNodeMsgCursor] = useState(0);
   const [chatHistory, setChatHistory] = useState<RenderedMessage[]>([]);
   const [aiStatus, setAiStatus] = useState<"online" | "thinking" | "typing">("online");
   const [showChoices, setShowChoices] = useState(false);
@@ -164,7 +167,11 @@ export default function LessonPrototype() {
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const currentNode = lesson.nodes[currentNodeIdx];
-  const isEnded = currentNode?.type === "end";
+  const hasMoreNodeMessages = Boolean(
+    currentNode && nodeMsgCursor < currentNode.messages.length
+  );
+  const isEnded =
+    currentNode?.type === "end" && !hasMoreNodeMessages && aiStatus === "online";
   const isInputQuiz = currentNode?.type === "input_quiz";
   const progressPercent = Math.round(
     ((currentNodeIdx + 1) / Math.max(lesson.nodes.length, 1)) * 100
@@ -364,10 +371,12 @@ export default function LessonPrototype() {
           Math.max(record.current_node_idx ?? 0, 0),
           Math.max(lesson.nodes.length - 1, 0)
         );
+        const safeNode = lesson.nodes[safeIdx];
         setCurrentNodeIdx(safeIdx);
+        setNodeMsgCursor(safeNode ? safeNode.messages.length : 0);
         setScore(record.score ?? 0);
         setPinnedMessages(record.pinned_messages ?? []);
-        setShowChoices(lesson.nodes[safeIdx]?.type !== "end");
+        setShowChoices(safeNode?.type !== "end");
         setProgressRestored(true);
         setIsHydrated(true);
         return;
@@ -425,10 +434,17 @@ export default function LessonPrototype() {
     lesson.module,
   ]);
 
-  const runNodeMessages = async (node: ChatNode, activeSessionId: number) => {
+  const runNodeMessages = async (
+    node: ChatNode,
+    activeSessionId: number,
+    startIndex = 0
+  ) => {
     if (!node) return;
     setShowChoices(false);
-    setAttemptsOnCurrentQuiz(0);
+    setNodeMsgCursor(startIndex);
+    if (startIndex === 0) {
+      setAttemptsOnCurrentQuiz(0);
+    }
 
     setChatHistory((prev) =>
       prev.map((msg, idx) =>
@@ -438,11 +454,18 @@ export default function LessonPrototype() {
       )
     );
 
-    setAiStatus("thinking");
-    await sleep(300);
-    if (sessionIdRef.current !== activeSessionId) return;
+    const endIndex = Math.min(
+      startIndex + MAX_TEACHER_MESSAGES_PER_STEP,
+      node.messages.length
+    );
 
-    for (let i = 0; i < node.messages.length; i++) {
+    if (startIndex < endIndex) {
+      setAiStatus("thinking");
+      await sleep(300);
+      if (sessionIdRef.current !== activeSessionId) return;
+    }
+
+    for (let i = startIndex; i < endIndex; i++) {
       if (sessionIdRef.current !== activeSessionId) return;
       const msg = node.messages[i];
 
@@ -458,6 +481,7 @@ export default function LessonPrototype() {
 
       setAiStatus("online");
       playSound("pop");
+      setNodeMsgCursor(i + 1);
 
       setChatHistory((prev) => [
         ...prev,
@@ -469,14 +493,15 @@ export default function LessonPrototype() {
         },
       ]);
 
-      if (i < node.messages.length - 1) {
+      if (i < endIndex - 1) {
         await sleep(220);
       }
     }
 
     if (sessionIdRef.current !== activeSessionId) return;
 
-    if (node.type !== "end") {
+    const hasRemainingMessages = endIndex < node.messages.length;
+    if (hasRemainingMessages || node.type !== "end") {
       await sleep(160);
       if (sessionIdRef.current === activeSessionId) {
         setShowChoices(true);
@@ -484,6 +509,32 @@ export default function LessonPrototype() {
     } else {
       playSound("success");
     }
+  };
+
+  const handleContinueNodeMessages = async () => {
+    if (!currentNode) return;
+    const nextStart = nodeMsgCursor;
+    if (nextStart >= currentNode.messages.length) return;
+
+    const activeSessionId = sessionIdRef.current;
+    setShowChoices(false);
+    playSound("pop");
+
+    setChatHistory((prev) => [
+      ...prev,
+      {
+        id: `stu-cont-${Date.now()}`,
+        sender: "student",
+        studentText: "واخا، كمل أستاذ",
+        time: getCurrentTime(),
+        status: "sent",
+      },
+    ]);
+
+    await sleep(150);
+    if (sessionIdRef.current !== activeSessionId) return;
+
+    void runNodeMessages(currentNode, activeSessionId, nextStart);
   };
 
   useEffect(() => {
@@ -498,13 +549,14 @@ export default function LessonPrototype() {
 
     setChatHistory([]);
     setCurrentNodeIdx(0);
+    setNodeMsgCursor(0);
     setScore(0);
     setPinnedMessages([]);
     setShowChoices(false);
     setInputAnswer("");
 
     if (lesson.nodes.length > 0) {
-      void runNodeMessages(lesson.nodes[0], currentSession);
+      void runNodeMessages(lesson.nodes[0], currentSession, 0);
     }
 
     return () => {
@@ -523,6 +575,7 @@ export default function LessonPrototype() {
     setProgressRestored(false);
     setChatHistory([]);
     setCurrentNodeIdx(0);
+    setNodeMsgCursor(0);
     setScore(0);
     setAttemptsOnCurrentQuiz(0);
     setInputAnswer("");
@@ -535,7 +588,7 @@ export default function LessonPrototype() {
     setHighlightedCorrectChoice(null);
 
     if (lesson.nodes.length > 0) {
-      void runNodeMessages(lesson.nodes[0], newSession);
+      void runNodeMessages(lesson.nodes[0], newSession, 0);
     }
   };
 
@@ -624,7 +677,8 @@ export default function LessonPrototype() {
     const nextIdx = resolveNextNodeIndex(currentNodeIdx + 1, choice);
     if (nextIdx < lesson.nodes.length) {
       setCurrentNodeIdx(nextIdx);
-      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId);
+      setNodeMsgCursor(0);
+      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId, 0);
     }
   };
 
@@ -703,7 +757,8 @@ export default function LessonPrototype() {
     });
     if (nextIdx < lesson.nodes.length) {
       setCurrentNodeIdx(nextIdx);
-      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId);
+      setNodeMsgCursor(0);
+      void runNodeMessages(lesson.nodes[nextIdx], activeSessionId, 0);
     }
   };
 
@@ -757,6 +812,7 @@ export default function LessonPrototype() {
       setProgressRestored(false);
       setChatHistory([]);
       setCurrentNodeIdx(0);
+      setNodeMsgCursor(0);
       setScore(0);
       setAttemptsOnCurrentQuiz(0);
       setShowChoices(false);
@@ -1854,6 +1910,21 @@ export default function LessonPrototype() {
                     </a>
                   </div>
                 )}
+              </div>
+            ) : showChoices && hasMoreNodeMessages ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-slate-700">
+                  اضغط هنا باش نكملو باقي الشرح (
+                  {currentNode ? currentNode.messages.length - nodeMsgCursor : 0} متبقي):
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleContinueNodeMessages()}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-right text-sm font-bold text-white transition-colors hover:bg-blue-700"
+                >
+                  <span>واخا، كمل أستاذ</span>
+                  <Send size={15} className="shrink-0 rotate-180 opacity-85" />
+                </button>
               </div>
             ) : showChoices ? (
               <div className="space-y-2.5">
