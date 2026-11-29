@@ -5,12 +5,15 @@ import {
   AlertTriangle,
   BookOpen,
   Check,
+  Code2,
+  Copy,
   Download,
   Eye,
   EyeOff,
   Instagram,
   Lock,
   LogOut,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -23,6 +26,7 @@ import {
   INSTAGRAM_FORMATS,
   INSTAGRAM_PRESETS,
   INSTAGRAM_THEMES,
+  parseInstagramDesignJson,
   renderInstagramPostToCanvas,
   type InstagramDesignState,
   type InstagramFormatId,
@@ -59,6 +63,30 @@ export default function AdminInstagramStudio() {
 
   const [design, setDesign] = useState<InstagramDesignState>(DEFAULT_DESIGN);
   const [activePresetId, setActivePresetId] = useState<string>(INSTAGRAM_PRESETS[0].id);
+  const [editorMode, setEditorMode] = useState<"visual" | "json">("visual");
+  const [jsonDraft, setJsonDraft] = useState<string>(() =>
+    JSON.stringify(
+      {
+        format: DEFAULT_DESIGN.format,
+        theme: DEFAULT_DESIGN.theme,
+        layout: DEFAULT_DESIGN.layout,
+        badgeText: DEFAULT_DESIGN.badgeText,
+        headline: DEFAULT_DESIGN.headline,
+        highlightBox: DEFAULT_DESIGN.highlightBox,
+        point1: DEFAULT_DESIGN.point1,
+        point2: DEFAULT_DESIGN.point2,
+        point3: DEFAULT_DESIGN.point3,
+        point4: DEFAULT_DESIGN.point4,
+        ctaText: DEFAULT_DESIGN.ctaText,
+        handleText: DEFAULT_DESIGN.handleText,
+      },
+      null,
+      2
+    )
+  );
+  const [jsonError, setJsonError] = useState("");
+  const [jsonApplied, setJsonApplied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [fontsLoaded, setFontsLoaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadedOnce, setDownloadedOnce] = useState(false);
@@ -150,25 +178,109 @@ export default function AdminInstagramStudio() {
     await supabase.auth.signOut();
   };
 
+  const serializeDesignForJson = (state: InstagramDesignState) =>
+    JSON.stringify(
+      {
+        format: state.format,
+        theme: state.theme,
+        layout: state.layout,
+        badgeText: state.badgeText,
+        headline: state.headline,
+        highlightBox: state.highlightBox,
+        point1: state.point1,
+        point2: state.point2,
+        point3: state.point3,
+        point4: state.point4,
+        ctaText: state.ctaText,
+        handleText: state.handleText,
+      },
+      null,
+      2
+    );
+
   const applyPreset = (presetId: string) => {
     const found = INSTAGRAM_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
     setActivePresetId(presetId);
-    setDesign((prev) => ({
-      ...prev,
+    const nextState: InstagramDesignState = {
+      ...design,
       ...found.state,
       format:
         found.state.layout === "reels_hook"
           ? "reels_cover"
-          : prev.format === "reels_cover"
+          : design.format === "reels_cover"
           ? "post_portrait"
-          : prev.format,
-    }));
+          : design.format,
+    };
+    setDesign(nextState);
+    setJsonDraft(serializeDesignForJson(nextState));
+    setJsonError("");
   };
 
   const handleReset = () => {
     setActivePresetId(INSTAGRAM_PRESETS[0].id);
     setDesign(DEFAULT_DESIGN);
+    setJsonDraft(serializeDesignForJson(DEFAULT_DESIGN));
+    setJsonError("");
+  };
+
+  const handleSwitchEditorMode = (mode: "visual" | "json") => {
+    if (mode === "json") {
+      setJsonDraft(serializeDesignForJson(design));
+      setJsonError("");
+      setEditorMode("json");
+      return;
+    }
+
+    try {
+      const parsed = parseInstagramDesignJson(jsonDraft, design);
+      setDesign(parsed);
+      setJsonError("");
+      setEditorMode("visual");
+    } catch (err) {
+      setJsonError(
+        err instanceof Error ? err.message : "صيغة JSON غير صحيحة، أصلحها قبل الرجوع."
+      );
+    }
+  };
+
+  const handleApplyJson = () => {
+    try {
+      const parsed = parseInstagramDesignJson(jsonDraft, design);
+      setDesign(parsed);
+      setJsonDraft(serializeDesignForJson(parsed));
+      setJsonError("");
+      setJsonApplied(true);
+      setTimeout(() => setJsonApplied(false), 2200);
+    } catch (err) {
+      setJsonError(err instanceof Error ? err.message : "تحقق من صحة كود JSON.");
+    }
+  };
+
+  const handleCopyInstagramPrompt = async () => {
+    const promptText = `أنت مصمم محتوى لمنصة "Gestion Bdarija". أعطني منشور إنستغرام بصيغة Strict JSON فقط (كل المفاتيح بين "..." بدون trailing comma):
+{
+  "format": "post_portrait | post_square | reels_cover",
+  "theme": "vip_navy | brand_blue | gold_languages | emerald_pro",
+  "layout": "roadmap | tip_card | versus_trap | reels_hook",
+  "badgeText": "شارة الموديل",
+  "headline": "عنوان خطاف قصير بالدارجة",
+  "highlightBox": "قاعدة أو عرض مميز",
+  "point1": "نقطة 1 مختصرة",
+  "point2": "نقطة 2 مختصرة",
+  "point3": "نقطة 3 مختصرة",
+  "point4": "نقطة 4 اختيارية",
+  "ctaText": "دعوة لاتخاذ إجراء",
+  "handleText": "@gestionbdarija"
+}
+الموضوع المطلوب: [اكتب الموضوع هنا]`;
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2200);
+    } catch {
+      // Ignore clipboard failures
+    }
   };
 
   const handleDownloadPng = async () => {
@@ -376,6 +488,87 @@ export default function AdminInstagramStudio() {
                 aria-label="إعدادات التصميم"
                 className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
               >
+                {/* Editor Mode Switcher: Visual vs JSON */}
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchEditorMode("visual")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                      editorMode === "visual"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Pencil size={14} />
+                    <span>تعديل مرئي</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchEditorMode("json")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                      editorMode === "json"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Code2 size={14} />
+                    <span>إضافة عبر JSON</span>
+                  </button>
+                </div>
+
+                {editorMode === "json" ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-black text-slate-900">
+                        لصّق كود JSON ديال المنشور
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyInstagramPrompt()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedPrompt ? "تم نسخ البرومبت" : "نسخ برومبت JSON"}</span>
+                      </button>
+                    </div>
+
+                    <textarea
+                      dir="ltr"
+                      rows={18}
+                      value={jsonDraft}
+                      onChange={(e) => {
+                        setJsonDraft(e.target.value);
+                        setJsonError("");
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-slate-950 p-3.5 font-mono-num text-xs leading-5 text-emerald-300 focus:border-blue-500 focus:outline-none"
+                    />
+
+                    {jsonError && (
+                      <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-bold text-red-800">
+                        {jsonError}
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleApplyJson}
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+                    >
+                      {jsonApplied ? (
+                        <>
+                          <Check size={15} />
+                          <span>تم تطبيق JSON على المعاينة!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={15} />
+                          <span>تطبيق JSON على التصميم</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <>
                 {/* Presets */}
                 <div>
                   <label className="mb-2 flex items-center gap-1.5 text-xs font-black text-slate-900">
@@ -639,6 +832,8 @@ export default function AdminInstagramStudio() {
                     </div>
                   </div>
                 </div>
+                  </>
+                )}
               </section>
 
               {/* RIGHT / LIVE CANVAS PREVIEW & DOWNLOAD */}

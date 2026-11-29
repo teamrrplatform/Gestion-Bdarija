@@ -225,6 +225,65 @@ export const INSTAGRAM_PRESETS: InstagramPreset[] = [
   },
 ];
 
+export function parseInstagramDesignJson(
+  rawJson: string,
+  fallback: InstagramDesignState
+): InstagramDesignState {
+  const parsed = JSON.parse(rawJson) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("ملف JSON خاص يكون عبارة عن Object صالح.");
+  }
+
+  const src = parsed as Record<string, unknown>;
+  const validFormats = Object.keys(INSTAGRAM_FORMATS) as InstagramFormatId[];
+  const validThemes = Object.keys(INSTAGRAM_THEMES) as InstagramThemeId[];
+  const validLayouts: InstagramLayoutId[] = ["tip_card", "roadmap", "versus_trap", "reels_hook"];
+
+  const format =
+    typeof src.format === "string" && validFormats.includes(src.format as InstagramFormatId)
+      ? (src.format as InstagramFormatId)
+      : fallback.format;
+
+  const theme =
+    typeof src.theme === "string" && validThemes.includes(src.theme as InstagramThemeId)
+      ? (src.theme as InstagramThemeId)
+      : fallback.theme;
+
+  const layout =
+    typeof src.layout === "string" && validLayouts.includes(src.layout as InstagramLayoutId)
+      ? (src.layout as InstagramLayoutId)
+      : fallback.layout;
+
+  const pointsArr = Array.isArray(src.points)
+    ? src.points.map((p) => (typeof p === "string" ? p : String(p ?? "")))
+    : null;
+
+  const str = (val: unknown, alt: string) =>
+    typeof val === "string" ? val : val === null || val === undefined ? alt : String(val);
+
+  const headline = str(src.headline, fallback.headline);
+  if (!headline.trim()) {
+    throw new Error("خاص يكون حقل 'headline' موجود وعامر.");
+  }
+
+  return {
+    format,
+    theme,
+    layout,
+    showSafeZone:
+      typeof src.showSafeZone === "boolean" ? src.showSafeZone : fallback.showSafeZone,
+    badgeText: str(src.badgeText, fallback.badgeText),
+    headline,
+    highlightBox: src.highlightBox !== undefined ? str(src.highlightBox, "") : fallback.highlightBox,
+    point1: pointsArr ? (pointsArr[0] ?? "") : str(src.point1, fallback.point1),
+    point2: pointsArr ? (pointsArr[1] ?? "") : str(src.point2, fallback.point2),
+    point3: pointsArr ? (pointsArr[2] ?? "") : str(src.point3, fallback.point3),
+    point4: pointsArr ? (pointsArr[3] ?? "") : src.point4 !== undefined ? str(src.point4, "") : fallback.point4,
+    ctaText: str(src.ctaText, fallback.ctaText),
+    handleText: str(src.handleText, fallback.handleText),
+  };
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
