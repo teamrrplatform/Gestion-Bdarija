@@ -13,6 +13,7 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  Maximize2,
   MessageCircle,
   RotateCcw,
   Send,
@@ -146,6 +147,10 @@ export default function LessonPrototype() {
   const [filledBlanks, setFilledBlanks] = useState<Record<string, string>>({});
   const [confidenceVotes, setConfidenceVotes] = useState<Record<string, string>>({});
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    caption?: string;
+  } | null>(null);
 
   // PDF & JSON Editor states
   const [isDownloading, setIsDownloading] = useState(false);
@@ -178,6 +183,17 @@ export default function LessonPrototype() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [chatHistory.length, aiStatus, showChoices]);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImage]);
 
   const handleSpeakFrenchText = (text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -433,7 +449,7 @@ export default function LessonPrototype() {
       setAiStatus("typing");
       const textLen = (msg.darija?.length || 0) + (msg.fr?.length || 0);
       const hasRichBlock = Boolean(
-        msg.table || msg.comparison || msg.vocab || msg.example || msg.steps
+        msg.table || msg.comparison || msg.vocab || msg.example || msg.steps || msg.imageUrl
       );
       const delay = hasRichBlock ? 750 : Math.min(Math.max(450, textLen * 9), 1200);
 
@@ -802,33 +818,82 @@ export default function LessonPrototype() {
           <p className="text-sm leading-7 text-slate-800">{content.darija}</p>
         )}
 
-        {content.imageUrl && (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-            {!brokenImages[msgId] ? (
-              <img
-                src={content.imageUrl}
-                alt={content.imageCaption || "رسم توضيحي للدرس"}
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setBrokenImages((prev) => ({ ...prev, [msgId]: true }))
-                }
-                className="max-h-60 w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-36 flex-col items-center justify-center bg-slate-100 p-4 text-center text-slate-500">
-                <BookOpen size={28} className="mb-2 text-emerald-700" />
-                <span className="text-xs font-bold">
-                  {content.imageCaption || "توازن الحصيلة المحاسبية"}
-                </span>
-              </div>
-            )}
-            {content.imageCaption && (
-              <p className="border-t border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
-                {content.imageCaption}
-              </p>
-            )}
-          </div>
-        )}
+        {content.imageUrl && (() => {
+          const aspect = content.imageAspect ?? "auto";
+          const aspectContainerClass =
+            aspect === "16:9"
+              ? "aspect-video w-full"
+              : aspect === "4:3"
+              ? "aspect-[4/3] w-full"
+              : aspect === "4:5"
+              ? "aspect-[4/5] w-full max-w-sm mx-auto"
+              : aspect === "3:4"
+              ? "aspect-[3/4] w-full max-w-sm mx-auto"
+              : aspect === "1:1"
+              ? "aspect-square w-full max-w-sm mx-auto"
+              : "w-full";
+
+          return (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+              {!brokenImages[msgId] ? (
+                <div className="group relative bg-slate-100/70">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxImage({
+                        url: content.imageUrl!,
+                        caption: content.imageCaption,
+                      })
+                    }
+                    aria-label="تكبير الصورة"
+                    className={`block cursor-zoom-in overflow-hidden ${aspectContainerClass}`}
+                  >
+                    <img
+                      src={content.imageUrl}
+                      alt={content.imageCaption || "رسم توضيحي للدرس"}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setBrokenImages((prev) => ({ ...prev, [msgId]: true }))
+                      }
+                      className={
+                        aspect === "auto"
+                          ? "h-auto max-h-[460px] w-full object-contain"
+                          : "h-full w-full object-contain"
+                      }
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxImage({
+                        url: content.imageUrl!,
+                        caption: content.imageCaption,
+                      })
+                    }
+                    aria-label="عرض الصورة بالحجم الكامل"
+                    className="absolute left-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs transition-opacity sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Maximize2 size={12} />
+                    <span>تكبير</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex h-36 flex-col items-center justify-center bg-slate-100 p-4 text-center text-slate-500">
+                  <BookOpen size={28} className="mb-2 text-emerald-700" />
+                  <span className="text-xs font-bold">
+                    {content.imageCaption || "تعذر تحميل الصورة التوضيحية"}
+                  </span>
+                </div>
+              )}
+              {content.imageCaption && (
+                <p className="border-t border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold leading-5 text-slate-600">
+                  {content.imageCaption}
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {content.formula && (
           <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4">
@@ -1897,6 +1962,44 @@ export default function LessonPrototype() {
         </div>
         <div className="min-h-0 flex-1">{renderSidePanelContent()}</div>
       </aside>
+
+      {/* Image Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="عرض الصورة بالحجم الكامل"
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 text-white">
+              <p className="truncate text-xs font-bold text-slate-200 sm:text-sm">
+                {lightboxImage.caption || "معاينة الصورة التوضيحية"}
+              </p>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label="إغلاق المعاينة"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-950 p-3 sm:p-5">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.caption || "صورة الدرس بالحجم الكامل"}
+                referrerPolicy="no-referrer"
+                className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
         </>
       )}
     </div>

@@ -1,11 +1,22 @@
 import type { ChatChoice, ChatContent, ChatNode, LessonData } from "../data/curriculum";
 
+const SAFE_RASTER_DATA_IMAGE_RE =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_DATA_IMAGE_URL_CHARS = 950_000;
+const VALID_IMAGE_ASPECTS = new Set(["auto", "16:9", "4:3", "4:5", "1:1", "3:4"]);
+
 export function isSafeImageUrl(url: unknown): url is string {
   if (typeof url !== "string") return false;
   const trimmed = url.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     return true;
+  }
+  if (trimmed.startsWith("data:image/")) {
+    return (
+      trimmed.length <= MAX_DATA_IMAGE_URL_CHARS &&
+      SAFE_RASTER_DATA_IMAGE_RE.test(trimmed)
+    );
   }
   try {
     const parsed = new URL(trimmed);
@@ -47,6 +58,12 @@ export function normalizeLessonData(raw: unknown): LessonData {
           content.imageUrl = isSafeImageUrl(content.imageUrl)
             ? content.imageUrl.trim()
             : null;
+        }
+        if (
+          content.imageAspect !== undefined &&
+          !VALID_IMAGE_ASPECTS.has(String(content.imageAspect))
+        ) {
+          delete content.imageAspect;
         }
         return content;
       });

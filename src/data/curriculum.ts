@@ -48,6 +48,7 @@ export interface ChatContent {
   confidenceCheck?: { question: string };
   imageUrl?: string | null;
   imageCaption?: string;
+  imageAspect?: "auto" | "16:9" | "4:3" | "4:5" | "1:1" | "3:4";
 }
 
 export interface ChatNode {

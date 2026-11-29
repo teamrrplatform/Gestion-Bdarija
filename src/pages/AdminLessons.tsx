@@ -13,8 +13,10 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  Image as ImageIcon,
   Instagram,
   Layers,
+  Link2,
   Lock,
   LogOut,
   Pencil,
@@ -24,7 +26,9 @@ import {
   Search,
   Trash2,
   Unlock,
+  Upload,
   Users,
+  X,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -56,6 +60,11 @@ import {
   type AdminLessonRecord,
 } from "../lib/supabase";
 import { buildLessonPath } from "../lib/lessonSlug";
+import {
+  estimateDataUrlBytes,
+  formatBytesCompact,
+  processLocalLessonImage,
+} from "../lib/lessonImage";
 
 type EditorMode = "visual" | "json";
 type PublishFilter = "all" | "published" | "draft";
@@ -152,6 +161,13 @@ export default function AdminLessons() {
   const [jsonDraft, setJsonDraft] = useState("");
   const [jsonError, setJsonError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+
+  // Per-message image upload & metadata state
+  const [imageInputMode, setImageInputMode] = useState<Record<string, "url" | "upload">>({});
+  const [imageUploadBusy, setImageUploadBusy] = useState<Record<string, boolean>>({});
+  const [imageFeedback, setImageFeedback] = useState<
+    Record<string, { error?: string; info?: string; dims?: string }>
+  >({});
 
   const loadData = async () => {
     setLoading(true);
@@ -384,6 +400,51 @@ export default function AdminLessons() {
     nextNodes[index] = nextNodes[target];
     nextNodes[target] = temp;
     syncVisualToJson({ ...formLessonData, nodes: nextNodes });
+  };
+
+  const handleLocalImageFileSelect = async (
+    nodeIdx: number,
+    msgIdx: number,
+    msgKey: string,
+    file: File | null
+  ) => {
+    if (!file) return;
+    setImageUploadBusy((prev) => ({ ...prev, [msgKey]: true }));
+    setImageFeedback((prev) => ({ ...prev, [msgKey]: {} }));
+
+    try {
+      const processed = await processLocalLessonImage(file);
+      updateNode(nodeIdx, (n) => {
+        const msgs = [...n.messages];
+        msgs[msgIdx] = {
+          ...(msgs[msgIdx] ?? {}),
+          imageUrl: processed.dataUrl,
+          imageAspect: msgs[msgIdx]?.imageAspect ?? "auto",
+        };
+        return { ...n, messages: msgs };
+      });
+
+      const infoText = processed.wasOptimized
+        ? `تم ضغط الصورة تلقائياً من ${formatBytesCompact(processed.originalBytes)} إلى ${formatBytesCompact(processed.finalBytes)}`
+        : `الحجم مناسب: ${formatBytesCompact(processed.finalBytes)}`;
+
+      setImageFeedback((prev) => ({
+        ...prev,
+        [msgKey]: {
+          dims: `${processed.width} × ${processed.height} px`,
+          info: infoText,
+        },
+      }));
+    } catch (err) {
+      setImageFeedback((prev) => ({
+        ...prev,
+        [msgKey]: {
+          error: err instanceof Error ? err.message : "تعذر رفع ومعالجة الصورة.",
+        },
+      }));
+    } finally {
+      setImageUploadBusy((prev) => ({ ...prev, [msgKey]: false }));
+    }
   };
 
   const handleSaveLesson = async (e: FormEvent<HTMLFormElement>) => {
@@ -1422,7 +1483,6 @@ export default function AdminLessons() {
               {editorTab === "visual" ? (
                 <div className="space-y-5">
                   {formLessonData.nodes.map((node, nodeIdx) => {
-                    const firstMsg = node.messages[0] ?? {};
                     return (
                       <div
                         key={node.id}
@@ -1455,7 +1515,7 @@ export default function AdminLessons() {
                             </span>
                             {node.messages.length > 1 && (
                               <span className="text-[11px] font-bold text-blue-800">
-                                · {node.messages.length} رسائل/بلوكات
+                                · {node.messages.length} رسائل
                               </span>
                             )}
                           </div>
@@ -1491,90 +1551,477 @@ export default function AdminLessons() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              النص الفرنسي (fr)
-                            </label>
-                            <textarea
-                              rows={2}
-                              dir="ltr"
-                              value={firstMsg.fr ?? ""}
-                              onChange={(e) =>
-                                updateNode(nodeIdx, (n) => {
-                                  const msgs = [...n.messages];
-                                  msgs[0] = { ...(msgs[0] ?? {}), fr: e.target.value };
-                                  return { ...n, messages: msgs };
-                                })
-                              }
-                              placeholder="Texte ou terme en français..."
-                              className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                            />
-                          </div>
+                        <div className="space-y-4">
+                          {node.messages.map((msg, msgIdx) => {
+                            const msgKey = `${node.id}-msg-${msgIdx}`;
+                            const hasImageSection = msg.imageUrl !== undefined;
+                            const isDataImg = Boolean(msg.imageUrl?.startsWith("data:image/"));
+                            const activeImgMode =
+                              imageInputMode[msgKey] ?? (isDataImg ? "upload" : "url");
+                            const feedback = imageFeedback[msgKey];
+                            const isUploading = Boolean(imageUploadBusy[msgKey]);
+                            const dataImgBytes = msg.imageUrl
+                              ? estimateDataUrlBytes(msg.imageUrl)
+                              : null;
+                            const isPureImageBlock =
+                              hasImageSection &&
+                              !msg.fr &&
+                              !msg.darija &&
+                              !msg.important &&
+                              !msg.trap &&
+                              msgIdx > 0;
 
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              الشرح بالدارجة (darija)
-                            </label>
-                            <textarea
-                              rows={2}
-                              value={firstMsg.darija ?? ""}
-                              onChange={(e) =>
-                                updateNode(nodeIdx, (n) => {
-                                  const msgs = [...n.messages];
-                                  msgs[0] = { ...(msgs[0] ?? {}), darija: e.target.value };
-                                  return { ...n, messages: msgs };
-                                })
-                              }
-                              placeholder="الشرح المبسط بالدارجة..."
-                              className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                            />
-                          </div>
+                            return (
+                              <div
+                                key={msgKey}
+                                className="rounded-xl border border-slate-200/90 bg-white p-3.5"
+                              >
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                  <span className="text-[11px] font-extrabold text-slate-700">
+                                    {isPureImageBlock
+                                      ? `رسالة صورة #${msgIdx + 1}`
+                                      : `رسالة #${msgIdx + 1}`}
+                                  </span>
 
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              معلومة مهمة (important - اختياري)
-                            </label>
-                            <input
-                              type="text"
-                              value={firstMsg.important ?? ""}
-                              onChange={(e) =>
-                                updateNode(nodeIdx, (n) => {
-                                  const msgs = [...n.messages];
-                                  const val = e.target.value;
-                                  msgs[0] = {
-                                    ...(msgs[0] ?? {}),
-                                    important: val || undefined,
-                                  };
-                                  return { ...n, messages: msgs };
-                                })
-                              }
-                              placeholder="قاعدة أو تنبيه للطالب..."
-                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                            />
-                          </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {!hasImageSection && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateNode(nodeIdx, (n) => {
+                                            const msgs = [...n.messages];
+                                            msgs[msgIdx] = {
+                                              ...(msgs[msgIdx] ?? {}),
+                                              imageUrl: "",
+                                              imageAspect: "auto",
+                                            };
+                                            return { ...n, messages: msgs };
+                                          });
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                                      >
+                                        <ImageIcon size={12} />
+                                        إرفاق صورة
+                                      </button>
+                                    )}
+                                    {node.messages.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateNode(nodeIdx, (n) => ({
+                                            ...n,
+                                            messages: n.messages.filter((_, i) => i !== msgIdx),
+                                          }))
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                                      >
+                                        <Trash2 size={12} />
+                                        حذف الرسالة
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
 
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              فخ الامتحان (trap - اختياري)
-                            </label>
-                            <input
-                              type="text"
-                              value={firstMsg.trap ?? ""}
-                              onChange={(e) =>
-                                updateNode(nodeIdx, (n) => {
-                                  const msgs = [...n.messages];
-                                  const val = e.target.value;
-                                  msgs[0] = {
-                                    ...(msgs[0] ?? {}),
-                                    trap: val || undefined,
-                                  };
-                                  return { ...n, messages: msgs };
-                                })
+                                {!isPureImageBlock && (
+                                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        النص الفرنسي (fr)
+                                      </label>
+                                      <textarea
+                                        rows={2}
+                                        dir="ltr"
+                                        value={msg.fr ?? ""}
+                                        onChange={(e) =>
+                                          updateNode(nodeIdx, (n) => {
+                                            const msgs = [...n.messages];
+                                            const val = e.target.value;
+                                            msgs[msgIdx] = {
+                                              ...(msgs[msgIdx] ?? {}),
+                                              fr: val || undefined,
+                                            };
+                                            return { ...n, messages: msgs };
+                                          })
+                                        }
+                                        placeholder="Texte ou terme en français..."
+                                        className="w-full rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        الشرح بالدارجة (darija)
+                                      </label>
+                                      <textarea
+                                        rows={2}
+                                        value={msg.darija ?? ""}
+                                        onChange={(e) =>
+                                          updateNode(nodeIdx, (n) => {
+                                            const msgs = [...n.messages];
+                                            const val = e.target.value;
+                                            msgs[msgIdx] = {
+                                              ...(msgs[msgIdx] ?? {}),
+                                              darija: val || undefined,
+                                            };
+                                            return { ...n, messages: msgs };
+                                          })
+                                        }
+                                        placeholder="الشرح المبسط بالدارجة..."
+                                        className="w-full rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                                      />
+                                    </div>
+
+                                    {msgIdx === 0 && (
+                                      <>
+                                        <div>
+                                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                            معلومة مهمة (important - اختياري)
+                                          </label>
+                                          <input
+                                            type="text"
+                                            value={msg.important ?? ""}
+                                            onChange={(e) =>
+                                              updateNode(nodeIdx, (n) => {
+                                                const msgs = [...n.messages];
+                                                const val = e.target.value;
+                                                msgs[msgIdx] = {
+                                                  ...(msgs[msgIdx] ?? {}),
+                                                  important: val || undefined,
+                                                };
+                                                return { ...n, messages: msgs };
+                                              })
+                                            }
+                                            placeholder="قاعدة أو تنبيه للطالب..."
+                                            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                                          />
+                                        </div>
+
+                                        <div>
+                                          <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                            فخ الامتحان (trap - اختياري)
+                                          </label>
+                                          <input
+                                            type="text"
+                                            value={msg.trap ?? ""}
+                                            onChange={(e) =>
+                                              updateNode(nodeIdx, (n) => {
+                                                const msgs = [...n.messages];
+                                                const val = e.target.value;
+                                                msgs[msgIdx] = {
+                                                  ...(msgs[msgIdx] ?? {}),
+                                                  trap: val || undefined,
+                                                };
+                                                return { ...n, messages: msgs };
+                                              })
+                                            }
+                                            placeholder="خطأ شائع كيوقعو فيه الطلبة..."
+                                            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                                          />
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* IMAGE MESSAGE BUILDER (URL OR LOCAL UPLOAD + SIZE & DIMENSIONS) */}
+                                {hasImageSection && (
+                                  <div
+                                    className={`${
+                                      isPureImageBlock ? "" : "mt-3 border-t border-slate-100 pt-3"
+                                    } space-y-3`}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setImageInputMode((prev) => ({
+                                              ...prev,
+                                              [msgKey]: "url",
+                                            }))
+                                          }
+                                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                            activeImgMode === "url"
+                                              ? "bg-white text-blue-700 shadow-2xs"
+                                              : "text-slate-600 hover:text-slate-900"
+                                          }`}
+                                        >
+                                          <Link2 size={12} />
+                                          رابط صورة (URL)
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setImageInputMode((prev) => ({
+                                              ...prev,
+                                              [msgKey]: "upload",
+                                            }))
+                                          }
+                                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                            activeImgMode === "upload"
+                                              ? "bg-white text-emerald-700 shadow-2xs"
+                                              : "text-slate-600 hover:text-slate-900"
+                                          }`}
+                                        >
+                                          <Upload size={12} />
+                                          رفع من الجهاز
+                                        </button>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateNode(nodeIdx, (n) => {
+                                            const msgs = [...n.messages];
+                                            const next = { ...(msgs[msgIdx] ?? {}) };
+                                            delete next.imageUrl;
+                                            delete next.imageCaption;
+                                            delete next.imageAspect;
+                                            msgs[msgIdx] = next;
+                                            return { ...n, messages: msgs };
+                                          });
+                                          setImageFeedback((prev) => {
+                                            const copy = { ...prev };
+                                            delete copy[msgKey];
+                                            return copy;
+                                          });
+                                        }}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-red-600"
+                                      >
+                                        <X size={13} />
+                                        إزالة الصورة
+                                      </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                                      <div className="md:col-span-7 space-y-2.5">
+                                        {activeImgMode === "url" ? (
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                              رابط الصورة (https://... أو مسار محلي)
+                                            </label>
+                                            <input
+                                              type="text"
+                                              dir="ltr"
+                                              value={
+                                                msg.imageUrl?.startsWith("data:image/")
+                                                  ? ""
+                                                  : msg.imageUrl ?? ""
+                                              }
+                                              onChange={(e) => {
+                                                const val = e.target.value;
+                                                setImageFeedback((prev) => ({
+                                                  ...prev,
+                                                  [msgKey]: {},
+                                                }));
+                                                updateNode(nodeIdx, (n) => {
+                                                  const msgs = [...n.messages];
+                                                  msgs[msgIdx] = {
+                                                    ...(msgs[msgIdx] ?? {}),
+                                                    imageUrl: val,
+                                                  };
+                                                  return { ...n, messages: msgs };
+                                                });
+                                              }}
+                                              placeholder="https://example.com/worksheet.jpg"
+                                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                              اختر صورة من جهازك (يتم ضبط الحجم والأبعاد تلقائياً حتى 1280px)
+                                            </label>
+                                            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 px-4 py-3 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-50">
+                                              <Upload size={15} />
+                                              <span>
+                                                {isUploading
+                                                  ? "جاري معالجة وضغط الصورة..."
+                                                  : msg.imageUrl
+                                                  ? "تغيير الصورة المرفوعة"
+                                                  : "اضغط لاختيار صورة (PNG, JPG, WEBP)"}
+                                              </span>
+                                              <input
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                                disabled={isUploading}
+                                                onChange={(e) => {
+                                                  const file = e.target.files?.[0] ?? null;
+                                                  void handleLocalImageFileSelect(
+                                                    nodeIdx,
+                                                    msgIdx,
+                                                    msgKey,
+                                                    file
+                                                  );
+                                                  e.target.value = "";
+                                                }}
+                                                className="hidden"
+                                              />
+                                            </label>
+                                          </div>
+                                        )}
+
+                                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                              الأبعاد داخل الدرس (بدون قص)
+                                            </label>
+                                            <select
+                                              value={msg.imageAspect ?? "auto"}
+                                              onChange={(e) =>
+                                                updateNode(nodeIdx, (n) => {
+                                                  const msgs = [...n.messages];
+                                                  msgs[msgIdx] = {
+                                                    ...(msgs[msgIdx] ?? {}),
+                                                    imageAspect: e.target.value as
+                                                      | "auto"
+                                                      | "16:9"
+                                                      | "4:3"
+                                                      | "4:5"
+                                                      | "1:1"
+                                                      | "3:4",
+                                                  };
+                                                  return { ...n, messages: msgs };
+                                                })
+                                              }
+                                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 text-xs font-bold text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                                            >
+                                              <option value="auto">
+                                                تلقائي (الأبعاد الأصلية كاملة)
+                                              </option>
+                                              <option value="3:4">عمودي Worksheet (3:4)</option>
+                                              <option value="4:5">عمودي بوست (4:5)</option>
+                                              <option value="16:9">عرضي عريض (16:9)</option>
+                                              <option value="4:3">عرضي قياسي (4:3)</option>
+                                              <option value="1:1">مربع (1:1)</option>
+                                            </select>
+                                          </div>
+
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                              وصف أسفل الصورة (اختياري)
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={msg.imageCaption ?? ""}
+                                              onChange={(e) =>
+                                                updateNode(nodeIdx, (n) => {
+                                                  const msgs = [...n.messages];
+                                                  const val = e.target.value;
+                                                  msgs[msgIdx] = {
+                                                    ...(msgs[msgIdx] ?? {}),
+                                                    imageCaption: val || undefined,
+                                                  };
+                                                  return { ...n, messages: msgs };
+                                                })
+                                              }
+                                              placeholder="مثلاً: ورقة عمل المصطلحات الأساسية"
+                                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                                            />
+                                          </div>
+                                        </div>
+
+                                        {feedback?.error && (
+                                          <p className="rounded-lg bg-red-50 px-3 py-2 text-[11px] font-bold text-red-700">
+                                            {feedback.error}
+                                          </p>
+                                        )}
+
+                                        {(feedback?.info || feedback?.dims || dataImgBytes) && (
+                                          <p className="text-[11px] font-semibold text-emerald-700">
+                                            {[
+                                              feedback?.dims ? `الأبعاد: ${feedback.dims}` : null,
+                                              feedback?.info ||
+                                                (dataImgBytes
+                                                  ? `الحجم المحفوظ: ${formatBytesCompact(dataImgBytes)}`
+                                                  : null),
+                                            ]
+                                              .filter(Boolean)
+                                              .join(" · ")}
+                                          </p>
+                                        )}
+                                      </div>
+
+                                      {/* Live Image Preview */}
+                                      <div className="md:col-span-5">
+                                        <div className="flex h-full min-h-[132px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                          {msg.imageUrl ? (
+                                            <img
+                                              src={msg.imageUrl}
+                                              alt={msg.imageCaption || "معاينة الصورة"}
+                                              referrerPolicy="no-referrer"
+                                              onLoad={(e) => {
+                                                const target = e.currentTarget;
+                                                const dims = `${target.naturalWidth} × ${target.naturalHeight} px`;
+                                                setImageFeedback((prev) => ({
+                                                  ...prev,
+                                                  [msgKey]: {
+                                                    ...prev[msgKey],
+                                                    error: undefined,
+                                                    dims,
+                                                  },
+                                                }));
+                                              }}
+                                              onError={() => {
+                                                setImageFeedback((prev) => ({
+                                                  ...prev,
+                                                  [msgKey]: {
+                                                    ...prev[msgKey],
+                                                    error:
+                                                      "تعذر تحميل الصورة من هذا الرابط، تأكد أنه رابط مباشر وصالح.",
+                                                  },
+                                                }));
+                                              }}
+                                              className="max-h-40 w-full rounded-lg object-contain"
+                                            />
+                                          ) : (
+                                            <div className="text-center text-[11px] font-semibold text-slate-400">
+                                              <ImageIcon
+                                                size={22}
+                                                className="mx-auto mb-1 text-slate-300"
+                                              />
+                                              <span>معاينة الصورة ستظهر هنا</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateNode(nodeIdx, (n) => ({
+                                  ...n,
+                                  messages: [...n.messages, { fr: "", darija: "" }],
+                                }))
                               }
-                              placeholder="خطأ شائع كيوقعو فيه الطلبة..."
-                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-                            />
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                            >
+                              <Plus size={13} />
+                              رسالة شرح إضافية
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateNode(nodeIdx, (n) => ({
+                                  ...n,
+                                  messages: [
+                                    ...n.messages,
+                                    { imageUrl: "", imageAspect: "auto" },
+                                  ],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                            >
+                              <ImageIcon size={13} />
+                              رسالة على شكل صورة
+                            </button>
                           </div>
                         </div>
 
