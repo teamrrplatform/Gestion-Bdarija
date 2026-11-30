@@ -66,9 +66,11 @@ export default function ModuleLessons() {
     reason: AccessDecisionReason;
   } | null>(null);
 
-  const loadData = async () => {
+  const loadData = async (showLoader = true) => {
     if (!moduleCode) return;
-    setLoading(true);
+    if (showLoader) {
+      setLoading(true);
+    }
     setError("");
     try {
       const [result, progressResult, authUser, profileRes, settingsRes] = await Promise.all([
@@ -97,13 +99,14 @@ export default function ModuleLessons() {
   };
 
   useEffect(() => {
-    void loadData();
+    void loadData(true);
 
     if (!supabase) return;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      void loadData();
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
+      void loadData(false);
     });
     return () => {
       subscription.unsubscribe();

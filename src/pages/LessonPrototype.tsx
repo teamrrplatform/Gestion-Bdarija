@@ -328,7 +328,8 @@ export default function LessonPrototype() {
     if (!supabase) return;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "INITIAL_SESSION") return;
       setAuthUser(nextSession?.user ?? null);
       setAuthChecked(true);
     });

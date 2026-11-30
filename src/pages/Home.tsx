@@ -33,6 +33,8 @@ import {
   fetchAllStudentProgress,
   fetchCurrentUserProfile,
   fetchPlatformAccessSettings,
+  peekCurrentUserProfileCache,
+  peekPlatformAccessSettingsCache,
 } from "../lib/supabase";
 
 const HERO_JOURNEY_STEPS = [
@@ -104,12 +106,29 @@ const STUDENT_REVIEWS = [
   },
 ];
 
+const HOME_PROGRESS_CACHE_KEY = "gb_home_has_progress";
+
+function readCachedProgressFlag(): boolean {
+  try {
+    return sessionStorage.getItem(HOME_PROGRESS_CACHE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function Home() {
-  const [hasProgress, setHasProgress] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState<boolean | null>(null);
-  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(null);
+  const cachedProfile = peekCurrentUserProfileCache();
+  const cachedSettings = peekPlatformAccessSettingsCache();
+
+  const [hasProgress, setHasProgress] = useState<boolean>(readCachedProgressFlag);
+  const [isSignedIn, setIsSignedIn] = useState<boolean | null>(
+    cachedProfile !== undefined ? Boolean(cachedProfile) : null
+  );
+  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(
+    cachedProfile ?? null
+  );
   const [platformSettings, setPlatformSettings] = useState<PlatformAccessSettings>(
-    DEFAULT_PLATFORM_SETTINGS
+    cachedSettings ?? DEFAULT_PLATFORM_SETTINGS
   );
   const [isMeetModalOpen, setIsMeetModalOpen] = useState(false);
 
@@ -121,10 +140,20 @@ export default function Home() {
       fetchPlatformAccessSettings(),
     ]).then(([progressResult, profileRes, settingsRes]) => {
       if (!mounted) return;
+      const nextHasProgress =
+        progressResult.authenticated && progressResult.records.length > 0;
       setIsSignedIn(progressResult.authenticated);
-      setHasProgress(progressResult.authenticated && progressResult.records.length > 0);
+      setHasProgress(nextHasProgress);
       setUserProfile(profileRes.profile);
       setPlatformSettings(settingsRes.settings);
+      try {
+        sessionStorage.setItem(
+          HOME_PROGRESS_CACHE_KEY,
+          nextHasProgress ? "1" : "0"
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
     });
     return () => {
       mounted = false;

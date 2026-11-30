@@ -10,25 +10,45 @@ import {
   X,
 } from "lucide-react";
 import { isPaidSubscriptionActive } from "../lib/accessControl";
-import { fetchCurrentUserProfile, getAuthenticatedUser, supabase } from "../lib/supabase";
+import {
+  fetchCurrentUserProfile,
+  getAuthenticatedUser,
+  peekCurrentUserProfileCache,
+  supabase,
+} from "../lib/supabase";
 import SubscribeAuthModal from "./SubscribeAuthModal";
 
 const NAV_SUBSCRIBED_CACHE_KEY = "gb_nav_is_subscribed";
+const NAV_SIGNED_IN_CACHE_KEY = "gb_nav_is_signed_in";
+const NAV_ADMIN_CACHE_KEY = "gb_nav_is_admin";
 
-function readCachedSubscribedState(): boolean {
+function readSessionFlag(key: string): boolean {
   try {
-    return sessionStorage.getItem(NAV_SUBSCRIBED_CACHE_KEY) === "1";
+    return sessionStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
 export default function Navbar() {
+  const cachedProfile = peekCurrentUserProfileCache();
   const [menuOpen, setMenuOpen] = useState(false);
   const [subscribeModalOpen, setSubscribeModalOpen] = useState(false);
-  const [isSubscribed, setIsSubscribed] = useState<boolean>(readCachedSubscribedState);
-  const [isSignedIn, setIsSignedIn] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isSubscribed, setIsSubscribed] = useState<boolean>(() =>
+    cachedProfile !== undefined
+      ? isPaidSubscriptionActive(cachedProfile)
+      : readSessionFlag(NAV_SUBSCRIBED_CACHE_KEY)
+  );
+  const [isSignedIn, setIsSignedIn] = useState<boolean>(() =>
+    cachedProfile !== undefined
+      ? Boolean(cachedProfile)
+      : readSessionFlag(NAV_SIGNED_IN_CACHE_KEY)
+  );
+  const [isAdmin, setIsAdmin] = useState<boolean>(() =>
+    cachedProfile !== undefined
+      ? cachedProfile?.role === "admin"
+      : readSessionFlag(NAV_ADMIN_CACHE_KEY)
+  );
   const location = useLocation();
 
   useEffect(() => {
@@ -41,13 +61,17 @@ export default function Navbar() {
       ]);
       if (!active) return;
 
+      const signedIn = Boolean(user);
       const subscribed = isPaidSubscriptionActive(profile);
-      setIsSignedIn(Boolean(user));
+      const admin = profile?.role === "admin";
+      setIsSignedIn(signedIn);
       setIsSubscribed(subscribed);
-      setIsAdmin(profile?.role === "admin");
+      setIsAdmin(admin);
 
       try {
+        sessionStorage.setItem(NAV_SIGNED_IN_CACHE_KEY, signedIn ? "1" : "0");
         sessionStorage.setItem(NAV_SUBSCRIBED_CACHE_KEY, subscribed ? "1" : "0");
+        sessionStorage.setItem(NAV_ADMIN_CACHE_KEY, admin ? "1" : "0");
       } catch {
         // Ignore storage restrictions
       }
@@ -63,7 +87,8 @@ export default function Navbar() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
       void syncUserState();
     });
 

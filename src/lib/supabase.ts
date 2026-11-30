@@ -73,6 +73,9 @@ let inflightSettingsPromise: Promise<{
   tableMissing: boolean;
 }> | null = null;
 
+let cachedLessonCountsEntry: CacheEntry<Record<string, number>> | null = null;
+let inflightLessonCountsPromise: Promise<Record<string, number>> | null = null;
+
 export function invalidateUserCaches(): void {
   cachedUserEntry = null;
   inflightUserPromise = null;
@@ -80,8 +83,42 @@ export function invalidateUserCaches(): void {
   inflightProfilePromise = null;
 }
 
+export function invalidateLessonCaches(): void {
+  cachedLessonCountsEntry = null;
+  inflightLessonCountsPromise = null;
+}
+
+export function peekModulesCache(): ModuleRow[] | null {
+  if (cachedModulesEntry && cachedModulesEntry.expiresAt > Date.now()) {
+    return cachedModulesEntry.value;
+  }
+  return null;
+}
+
+export function peekPublishedLessonCountsCache(): Record<string, number> | null {
+  if (cachedLessonCountsEntry && cachedLessonCountsEntry.expiresAt > Date.now()) {
+    return cachedLessonCountsEntry.value;
+  }
+  return null;
+}
+
+export function peekCurrentUserProfileCache(): StudentProfileRecord | null | undefined {
+  if (cachedProfileEntry && cachedProfileEntry.expiresAt > Date.now()) {
+    return cachedProfileEntry.value.profile;
+  }
+  return undefined;
+}
+
+export function peekPlatformAccessSettingsCache(): PlatformAccessSettings | null {
+  if (cachedSettingsEntry && cachedSettingsEntry.expiresAt > Date.now()) {
+    return cachedSettingsEntry.value.settings;
+  }
+  return null;
+}
+
 if (supabase) {
-  supabase.auth.onAuthStateChange(() => {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === "INITIAL_SESSION") return;
     invalidateUserCaches();
   });
 }
@@ -606,26 +643,43 @@ export async function fetchPublishedLessonCounts(): Promise<Record<string, numbe
     return counts;
   }
 
-  try {
-    const { data, error } = await supabase
-      .from("lessons")
-      .select("module_code")
-      .eq("is_published", true);
-
-    if (error || !data) {
-      return counts;
-    }
-
-    const supaCounts: Record<string, number> = {};
-    data.forEach((row) => {
-      const code = String(row.module_code);
-      supaCounts[code] = (supaCounts[code] ?? 0) + 1;
-    });
-
-    return supaCounts;
-  } catch {
-    return counts;
+  if (cachedLessonCountsEntry && cachedLessonCountsEntry.expiresAt > Date.now()) {
+    return cachedLessonCountsEntry.value;
   }
+  if (inflightLessonCountsPromise) {
+    return inflightLessonCountsPromise;
+  }
+
+  inflightLessonCountsPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from("lessons")
+        .select("module_code")
+        .eq("is_published", true);
+
+      if (error || !data) {
+        return counts;
+      }
+
+      const supaCounts: Record<string, number> = {};
+      data.forEach((row) => {
+        const code = String(row.module_code);
+        supaCounts[code] = (supaCounts[code] ?? 0) + 1;
+      });
+
+      cachedLessonCountsEntry = {
+        value: supaCounts,
+        expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+      };
+      return supaCounts;
+    } catch {
+      return counts;
+    } finally {
+      inflightLessonCountsPromise = null;
+    }
+  })();
+
+  return inflightLessonCountsPromise;
 }
 
 export interface AdminLessonRecord {
@@ -918,6 +972,7 @@ export async function createSupabaseLesson(
     return { error: error?.message ?? "تعذر إنشاء الدرس." };
   }
 
+  invalidateLessonCaches();
   return {
     lesson: {
       id: String(data.id),
@@ -999,6 +1054,7 @@ export async function updateSupabaseLesson(
     return { error: error?.message ?? "تعذر تحديث الدرس." };
   }
 
+  invalidateLessonCaches();
   return {
     lesson: {
       id: String(data.id),
@@ -1071,6 +1127,9 @@ export async function toggleSupabaseLessonPublish(
     .update({ is_published })
     .eq("id", id);
 
+  if (!error) {
+    invalidateLessonCaches();
+  }
   return error ? { error: error.message } : {};
 }
 
@@ -1082,6 +1141,9 @@ export async function deleteSupabaseLesson(
   }
 
   const { error } = await supabase.from("lessons").delete().eq("id", id);
+  if (!error) {
+    invalidateLessonCaches();
+  }
   return error ? { error: error.message } : {};
 }
 
@@ -1102,6 +1164,8 @@ export async function deleteAllSupabaseLessons(): Promise<{
   if (error) {
     return { deletedCount: 0, error: error.message };
   }
+
+  invalidateLessonCaches();
 
   return { deletedCount: data?.length ?? 0 };
 }

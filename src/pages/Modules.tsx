@@ -30,6 +30,10 @@ import {
   fetchCurrentUserProfile,
   fetchModules,
   fetchPublishedLessonCounts,
+  isSupabaseConfigured,
+  peekCurrentUserProfileCache,
+  peekModulesCache,
+  peekPublishedLessonCountsCache,
   supabase,
 } from "../lib/supabase";
 
@@ -70,15 +74,25 @@ const categoryAccentMap: Record<
 };
 
 export default function Modules() {
-  const [modules, setModules] = useState<ModuleRow[]>(MODULES_CATALOG);
+  const initialModules = peekModulesCache();
+  const initialCounts = peekPublishedLessonCountsCache();
+  const initialProfile = peekCurrentUserProfileCache();
+  const hasWarmData =
+    !isSupabaseConfigured || (initialCounts !== null && initialProfile !== undefined);
+
+  const [modules, setModules] = useState<ModuleRow[]>(initialModules ?? MODULES_CATALOG);
   const [lessonCounts, setLessonCounts] = useState<Record<string, number>>(() => {
+    if (initialCounts) return initialCounts;
     const initial: Record<string, number> = {};
     LESSONS_CATALOG.forEach((lesson) => {
       initial[lesson.module_code] = (initial[lesson.module_code] ?? 0) + 1;
     });
     return initial;
   });
-  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(null);
+  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(
+    initialProfile ?? null
+  );
+  const [loading, setLoading] = useState(!hasWarmData);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -88,14 +102,20 @@ export default function Modules() {
         fetchModules(),
         fetchPublishedLessonCounts(),
         fetchCurrentUserProfile(),
-      ]).then(([data, counts, profileRes]) => {
-        if (!mounted) return;
-        if (data.length > 0) {
-          setModules(data);
-        }
-        setLessonCounts(counts);
-        setUserProfile(profileRes.profile);
-      });
+      ])
+        .then(([data, counts, profileRes]) => {
+          if (!mounted) return;
+          if (data.length > 0) {
+            setModules(data);
+          }
+          setLessonCounts(counts);
+          setUserProfile(profileRes.profile);
+        })
+        .finally(() => {
+          if (mounted) {
+            setLoading(false);
+          }
+        });
     };
 
     loadModulesPage();
@@ -108,7 +128,8 @@ export default function Modules() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
       loadModulesPage();
     });
 
@@ -302,30 +323,52 @@ export default function Modules() {
         </div>
 
         {/* Curriculum Modules Grid */}
-        <section aria-label="الموديلات الدراسية">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {academicModules.map(renderModuleCard)}
-          </div>
-        </section>
-
-        {/* Non-Curriculum Professional Languages Section */}
-        {extraModules.length > 0 && (
-          <section aria-label="اللغات المهنية خارج المنهج" className="mt-9">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="text-lg font-black text-slate-900 sm:text-xl">
-                  اللغات المهنية من الصفر ({extraModules.length})
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  مسارات إضافية خارج المنهج الدراسي لتطوير مستواك فالشغل — الفرنسية المهنية مجانية تلقائياً لكل مشترك.
-                </p>
-              </div>
-            </div>
-
+        {loading ? (
+          <section aria-label="جاري تحميل الموديلات">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {extraModules.map(renderModuleCard)}
+              {Array.from({ length: 9 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-3.5 rounded-xl border border-slate-200 bg-white p-3.5"
+                >
+                  <div className="h-10 w-10 shrink-0 rounded-lg bg-slate-100" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-24 rounded bg-slate-100" />
+                    <div className="h-3.5 w-40 rounded bg-slate-200/80" />
+                    <div className="h-3 w-28 rounded bg-slate-100" />
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
+        ) : (
+          <>
+            <section aria-label="الموديلات الدراسية">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {academicModules.map(renderModuleCard)}
+              </div>
+            </section>
+
+            {/* Non-Curriculum Professional Languages Section */}
+            {extraModules.length > 0 && (
+              <section aria-label="اللغات المهنية خارج المنهج" className="mt-9">
+                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
+                  <div>
+                    <h2 className="text-lg font-black text-slate-900 sm:text-xl">
+                      اللغات المهنية من الصفر ({extraModules.length})
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      مسارات إضافية خارج المنهج الدراسي لتطوير مستواك فالشغل — الفرنسية المهنية مجانية تلقائياً لكل مشترك.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {extraModules.map(renderModuleCard)}
+                </div>
+              </section>
+            )}
+          </>
         )}
       </main>
 
