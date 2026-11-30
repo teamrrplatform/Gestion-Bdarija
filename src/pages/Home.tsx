@@ -15,11 +15,13 @@ import {
   Scale,
   Trophy,
   Users,
+  Video,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import ScrollReveal from "../components/ScrollReveal";
+import MeetShowcaseModal from "../components/MeetShowcaseModal";
 import {
   buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
@@ -109,6 +111,7 @@ export default function Home() {
   const [platformSettings, setPlatformSettings] = useState<PlatformAccessSettings>(
     DEFAULT_PLATFORM_SETTINGS
   );
+  const [isMeetModalOpen, setIsMeetModalOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -182,13 +185,6 @@ export default function Home() {
               </span>
             </h1>
 
-            <p
-              style={{ animationDelay: "110ms" }}
-              className="animate-hero-in mx-auto mt-3.5 max-w-lg text-sm font-medium leading-6 text-slate-600 sm:text-base"
-            >
-              من صعوبة الفهم حتى الجاهزية للامتحان وسوق الشغل — خطوة بخطوة.
-            </p>
-
             <div
               style={{ animationDelay: "150ms" }}
               className="animate-hero-in mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
@@ -210,6 +206,15 @@ export default function Home() {
               >
                 <span>أفواج 5 متدربين</span>
               </a>
+
+              <button
+                type="button"
+                onClick={() => setIsMeetModalOpen(true)}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-4 py-2.5 text-sm font-bold text-amber-300 shadow-xs transition-colors duration-200 hover:border-amber-300 hover:bg-slate-800 active:scale-[0.98] whitespace-nowrap sm:px-5"
+              >
+                <Video size={16} className="shrink-0 text-blue-400" />
+                <span>حصص Google Meet</span>
+              </button>
 
               <a
                 href="#platform-showcase-heading"
@@ -615,6 +620,14 @@ export default function Home() {
       </main>
 
       <Footer />
+
+      <MeetShowcaseModal
+        isOpen={isMeetModalOpen}
+        onClose={() => setIsMeetModalOpen(false)}
+        settings={platformSettings}
+        userEmail={userProfile?.email}
+        userName={userProfile?.full_name}
+      />
     </div>
   );
 }
