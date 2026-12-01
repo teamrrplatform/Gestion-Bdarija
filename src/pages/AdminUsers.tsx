@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Database,
+  FileText,
   Instagram,
   Layers,
   Lock,
@@ -647,6 +648,13 @@ export default function AdminUsers() {
               >
                 <Instagram size={14} />
                 استوديو إنستغرام
+              </Link>
+              <Link
+                to="/admin/worksheet"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
+              >
+                <FileText size={14} />
+                أوراق الفيديو PDF
               </Link>
             </div>
 

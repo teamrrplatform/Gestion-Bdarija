@@ -74,6 +74,9 @@ export default function Footer() {
               <Link to="/admin/users" className="transition-colors hover:text-blue-600">
                 إدارة المشتركين
               </Link>
+              <Link to="/admin/worksheet" className="transition-colors hover:text-blue-600">
+                أوراق الفيديو PDF
+              </Link>
             </>
           )}
         </div>

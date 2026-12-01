@@ -1,0 +1,1951 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Instagram,
+  Layers,
+  Lock,
+  LogOut,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import {
+  DEFAULT_CHAT,
+  MODULES_CATALOG,
+} from "../data/curriculum";
+import { type StudentProfileRecord } from "../lib/accessControl";
+import {
+  A4_PAGE_HEIGHT_PX,
+  A4_PAGE_WIDTH_PX,
+  buildPaginatedWorksheet,
+  createWorksheetBlockId,
+  downloadWorksheetPdf,
+  generateWorksheetQrDataUrl,
+  lessonToWorksheet,
+  parseWorksheetJson,
+  printWorksheetDirectly,
+  serializeWorksheetForJson,
+  WORKSHEET_PRESETS,
+  WORKSHEET_THEMES,
+  type BuiltWorksheetResult,
+  type WorksheetBlock,
+  type WorksheetData,
+  type WorksheetThemeId,
+} from "../lib/worksheetPdf";
+import {
+  fetchAllAdminLessons,
+  fetchCurrentUserProfile,
+  isSupabaseConfigured,
+  supabase,
+  type AdminLessonRecord,
+} from "../lib/supabase";
+
+const BLOCK_TYPE_LABELS: Record<WorksheetBlock["type"], string> = {
+  concept: "فكرة / شرح",
+  formula: "قاعدة / معادلة",
+  steps: "خطوات مرقمة",
+  table: "جدول تطبيقي",
+  comparison: "مقارنة عمودين",
+  practice: "تطبيق + مساحة للحل",
+  callout: "تنبيه / فخ امتحان",
+  vocab: "قاموس مصطلحات",
+};
+
+function wrapSinglePagePreviewDoc(pageHtml: string): string {
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: ${A4_PAGE_WIDTH_PX}px;
+      height: ${A4_PAGE_HEIGHT_PX}px;
+      overflow: hidden;
+      background-color: #ffffff;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+    }
+  </style>
+</head>
+<body>${pageHtml}</body>
+</html>`;
+}
+
+export default function AdminWorksheetStudio() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [currentProfile, setCurrentProfile] =
+    useState<StudentProfileRecord | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+
+  const [worksheet, setWorksheet] = useState<WorksheetData>(
+    () => WORKSHEET_PRESETS[0].data
+  );
+  const [activePresetId, setActivePresetId] = useState<string>(
+    WORKSHEET_PRESETS[0].id
+  );
+  const [editorMode, setEditorMode] = useState<"manual" | "json">("manual");
+  const [jsonDraft, setJsonDraft] = useState<string>(() =>
+    serializeWorksheetForJson(WORKSHEET_PRESETS[0].data)
+  );
+  const [jsonError, setJsonError] = useState("");
+  const [jsonApplied, setJsonApplied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const [adminLessons, setAdminLessons] = useState<AdminLessonRecord[]>([]);
+  const [selectedImportLessonId, setSelectedImportLessonId] = useState<string>(
+    "default-bilan"
+  );
+
+  const [builtResult, setBuiltResult] = useState<BuiltWorksheetResult | null>(
+    null
+  );
+  const [buildingPreview, setBuildingPreview] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [printingPdf, setPrintingPdf] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState("");
+
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [previewContainerWidth, setPreviewContainerWidth] = useState<number>(620);
+
+  const loadAdminState = async () => {
+    const meRes = await fetchCurrentUserProfile();
+    setCurrentProfile(meRes.profile);
+    if (meRes.profile?.role === "admin") {
+      const lessonsRes = await fetchAllAdminLessons();
+      setAdminLessons(lessonsRes.lessons);
+    }
+  };
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setAuthChecked(true);
+      return;
+    }
+
+    client.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        const { error } = await client.auth.getUser();
+        if (error) {
+          await client.auth.signOut({ scope: "local" });
+          setSession(null);
+          setAuthChecked(true);
+          return;
+        }
+      }
+      setSession(data.session ?? null);
+      setAuthChecked(true);
+      void loadAdminState();
+    });
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthChecked(true);
+      void loadAdminState();
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = previewContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateWidth = () => {
+      const w = el.clientWidth;
+      if (w > 120) setPreviewContainerWidth(w);
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setBuildingPreview(true);
+        try {
+          const qrDataUrl = worksheet.showQr
+            ? await generateWorksheetQrDataUrl(
+                worksheet.qrUrl || "https://gestion-bdarija.app"
+              )
+            : "";
+          const result = await buildPaginatedWorksheet(worksheet, qrDataUrl);
+          if (active) {
+            setBuiltResult(result);
+          }
+        } finally {
+          if (active) setBuildingPreview(false);
+        }
+      })();
+    }, 180);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [worksheet]);
+
+  const handleSignIn = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError("");
+    const { error } = await supabase.auth.signInWithPassword({
+      email: authEmail.trim(),
+      password: authPassword,
+    });
+    setAuthLoading(false);
+    if (error) {
+      setAuthError(error.message);
+    } else {
+      setAuthPassword("");
+      void loadAdminState();
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  };
+
+  const updateWorksheet = (updater: (prev: WorksheetData) => WorksheetData) => {
+    setActivePresetId("");
+    setWorksheet((prev) => {
+      const next = updater(prev);
+      return next;
+    });
+  };
+
+  const applyPreset = (presetId: string) => {
+    const found = WORKSHEET_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    setActivePresetId(presetId);
+    const cloned: WorksheetData = JSON.parse(JSON.stringify(found.data));
+    setWorksheet(cloned);
+    setJsonDraft(serializeWorksheetForJson(cloned));
+    setJsonError("");
+  };
+
+  const handleImportFromLesson = () => {
+    if (selectedImportLessonId === "default-bilan") {
+      const converted = lessonToWorksheet(DEFAULT_CHAT);
+      setActivePresetId("");
+      setWorksheet(converted);
+      setJsonDraft(serializeWorksheetForJson(converted));
+      setJsonError("");
+      return;
+    }
+    const found = adminLessons.find((l) => l.id === selectedImportLessonId);
+    if (!found) return;
+    const converted = lessonToWorksheet(found.content);
+    setActivePresetId("");
+    setWorksheet(converted);
+    setJsonDraft(serializeWorksheetForJson(converted));
+    setJsonError("");
+  };
+
+  const handleModuleSelect = (moduleCode: string) => {
+    const mod = MODULES_CATALOG.find((m) => m.code === moduleCode);
+    updateWorksheet((prev) => ({
+      ...prev,
+      moduleCode,
+      moduleName: mod?.name || prev.moduleName,
+      moduleNameAr: mod?.name_ar || prev.moduleNameAr,
+      qrUrl: `https://gestion-bdarija.app/module/${moduleCode}`,
+    }));
+  };
+
+  const handleSwitchMode = (mode: "manual" | "json") => {
+    if (mode === "json") {
+      setJsonDraft(serializeWorksheetForJson(worksheet));
+      setJsonError("");
+      setEditorMode("json");
+      return;
+    }
+    try {
+      const parsed = parseWorksheetJson(jsonDraft, worksheet);
+      setWorksheet(parsed);
+      setJsonError("");
+      setEditorMode("manual");
+    } catch (err) {
+      setJsonError(
+        err instanceof Error
+          ? err.message
+          : "صيغة JSON غير صحيحة، صلحها قبل الرجوع."
+      );
+    }
+  };
+
+  const handleApplyJson = () => {
+    try {
+      const parsed = parseWorksheetJson(jsonDraft, worksheet);
+      setWorksheet(parsed);
+      setJsonDraft(serializeWorksheetForJson(parsed));
+      setJsonError("");
+      setJsonApplied(true);
+      setTimeout(() => setJsonApplied(false), 2200);
+    } catch (err) {
+      setJsonError(
+        err instanceof Error ? err.message : "تحقق من صحة كود JSON."
+      );
+    }
+  };
+
+  const handleFormatJson = () => {
+    try {
+      const parsed = parseWorksheetJson(jsonDraft, worksheet);
+      setJsonDraft(serializeWorksheetForJson(parsed));
+      setJsonError("");
+    } catch (err) {
+      setJsonError(
+        err instanceof Error ? err.message : "تعذر التنسيق: صيغة JSON غير صحيحة."
+      );
+    }
+  };
+
+  const handleCopyAiPrompt = async () => {
+    const promptText = `أنت مصمم أوراق عمل تعليمية لمنصة "Gestion Bdarija" لتصوير فيديوهات الشرح على الورق (طباعة A4 واضحة بدون خروج عن الإطار).
+أعطني ورقة عمل بصيغة Strict JSON فقط (بدون شرح إضافي وبدون markdown أو تعليقات) وفق هاد البنية:
+{
+  "theme": "royal_emerald | cobalt_gold | emerald_sky | crimson_navy",
+  "fontScale": "video_large",
+  "moduleCode": "M104",
+  "moduleName": "Comptabilité générale 1",
+  "moduleNameAr": "المحاسبة العامة 1",
+  "title": "عنوان الدرس واضح ومختصر",
+  "subtitle": "وصف قصير بالدارجة لهدف الفيديو",
+  "tag": "ورقة شرح الفيديو #01",
+  "showQr": true,
+  "qrUrl": "https://gestion-bdarija.app/module/M104",
+  "footerNote": "@gestionbdarija · الشرح الكامل على المنصة",
+  "blocks": [
+    { "type": "concept", "title": "الفكرة الأساسية", "fr": "Définition courte en français", "darija": "شرح مبسط وواضح بالدارجة" },
+    { "type": "formula", "title": "القاعدة الذهبية", "equation": "TOTAL ACTIF = TOTAL PASSIF", "note": "ملاحظة سريعة بالدارجة" },
+    { "type": "steps", "title": "خطوات الفهم", "items": ["الخطوة 1", "الخطوة 2", "الخطوة 3"] },
+    { "type": "table", "title": "جدول تطبيقي", "dir": "ltr", "headers": ["Compte", "Montant"], "rows": [["Capital", "100 000 DH"], ["Banque", ""]] },
+    { "type": "comparison", "title": "مقارنة", "leftTitle": "الجهة 1", "leftItems": ["نقطة أ", "نقطة ب"], "rightTitle": "الجهة 2", "rightItems": ["نقطة ج", "نقطة د"] },
+    { "type": "practice", "title": "تطبيق بالقلم", "prompt": "نص التمرين المختصر", "answerSpaceLines": 5, "spaceStyle": "lined", "solutionHint": "تلميح اختياري" },
+    { "type": "callout", "kind": "trap", "title": "فخ الامتحان", "text": "تنبيه مهم للطالب" },
+    { "type": "vocab", "title": "مصطلحات", "items": [{ "fr": "Patrimoine", "ar": "الذمة المالية" }] }
+  ]
+}
+الموضوع المطلوب: [اكتب الموديل والدرس هنا]`;
+    try {
+      await navigator.clipboard.writeText(promptText);
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2200);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
+  const addBlock = (type: WorksheetBlock["type"]) => {
+    const id = createWorksheetBlockId();
+    let newBlock: WorksheetBlock;
+    switch (type) {
+      case "concept":
+        newBlock = {
+          id,
+          type: "concept",
+          title: "فكرة جديدة",
+          fr: "",
+          darija: "اكتب الشرح بالدارجة هنا بطريقة واضحة ومختصرة.",
+        };
+        break;
+      case "formula":
+        newBlock = {
+          id,
+          type: "formula",
+          title: "القاعدة الأساسية",
+          equation: "Résultat = Produits - Charges",
+          note: "ملاحظة تطبيقية سريعة",
+        };
+        break;
+      case "steps":
+        newBlock = {
+          id,
+          type: "steps",
+          title: "خطوات الإجابة",
+          items: ["قراءة المعطيات بعناية", "تطبيق القاعدة", "التحقق من النتيجة"],
+        };
+        break;
+      case "table":
+        newBlock = {
+          id,
+          type: "table",
+          title: "جدول تطبيقي",
+          dir: "ltr",
+          headers: ["Élément", "Montant", "Observation"],
+          rows: [
+            ["Élément 1", "10 000 DH", ""],
+            ["Élément 2", "", ""],
+          ],
+        };
+        break;
+      case "comparison":
+        newBlock = {
+          id,
+          type: "comparison",
+          title: "مقارنة مركزة",
+          leftTitle: "الجهة الأولى",
+          leftItems: ["نقطة أولى", "نقطة ثانية"],
+          rightTitle: "الجهة الثانية",
+          rightItems: ["نقطة مقابلة 1", "نقطة مقابلة 2"],
+        };
+        break;
+      case "practice":
+        newBlock = {
+          id,
+          type: "practice",
+          title: "تطبيق مباشر بالقلم",
+          prompt: "اكتب سؤال التمرين هنا واترك المساحة لتسجيل الحل أثناء تصوير الفيديو.",
+          answerSpaceLines: 5,
+          spaceStyle: "lined",
+          solutionHint: "",
+        };
+        break;
+      case "callout":
+        newBlock = {
+          id,
+          type: "callout",
+          kind: "trap",
+          title: "فخ شائع في الامتحان",
+          text: "وضح الخطأ اللي كيطيحو فيه الطلبة وكيفاش يتفاداوه.",
+        };
+        break;
+      case "vocab":
+        newBlock = {
+          id,
+          type: "vocab",
+          title: "مصطلحات الدرس",
+          items: [
+            { fr: "Actif", ar: "الأصول" },
+            { fr: "Passif", ar: "الخصوم" },
+          ],
+        };
+        break;
+    }
+
+    updateWorksheet((prev) => ({
+      ...prev,
+      blocks: [...prev.blocks, newBlock],
+    }));
+  };
+
+  const updateBlock = (
+    blockId: string,
+    updater: (blk: WorksheetBlock) => WorksheetBlock
+  ) => {
+    updateWorksheet((prev) => ({
+      ...prev,
+      blocks: prev.blocks.map((b) => (b.id === blockId ? updater(b) : b)),
+    }));
+  };
+
+  const moveBlock = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    updateWorksheet((prev) => {
+      if (target < 0 || target >= prev.blocks.length) return prev;
+      const copy = [...prev.blocks];
+      const [item] = copy.splice(index, 1);
+      copy.splice(target, 0, item);
+      return { ...prev, blocks: copy };
+    });
+  };
+
+  const duplicateBlock = (index: number) => {
+    updateWorksheet((prev) => {
+      const source = prev.blocks[index];
+      if (!source) return prev;
+      const clone: WorksheetBlock = {
+        ...JSON.parse(JSON.stringify(source)),
+        id: createWorksheetBlockId(),
+      };
+      const copy = [...prev.blocks];
+      copy.splice(index + 1, 0, clone);
+      return { ...prev, blocks: copy };
+    });
+  };
+
+  const removeBlock = (blockId: string) => {
+    updateWorksheet((prev) => ({
+      ...prev,
+      blocks: prev.blocks.filter((b) => b.id !== blockId),
+    }));
+  };
+
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    setExportFeedback("");
+    try {
+      await downloadWorksheetPdf(worksheet);
+      setExportFeedback("تم تحميل ملف PDF بنجاح بمقاس A4 مضبوط.");
+      setTimeout(() => setExportFeedback(""), 3500);
+    } catch (err) {
+      setExportFeedback(
+        err instanceof Error ? err.message : "تعذر إنشاء ملف PDF، حاول مرة أخرى."
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handlePrintNow = async () => {
+    setPrintingPdf(true);
+    setExportFeedback("");
+    try {
+      await printWorksheetDirectly(worksheet);
+    } finally {
+      setPrintingPdf(false);
+    }
+  };
+
+  const previewScale = useMemo(() => {
+    const available = Math.max(260, previewContainerWidth - 24);
+    return Math.min(0.86, available / A4_PAGE_WIDTH_PX);
+  }, [previewContainerWidth]);
+
+  const isAdminUser = currentProfile?.role === "admin";
+  const canAccess = Boolean(session && isAdminUser);
+
+  return (
+    <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <Navbar />
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">
+        {!authChecked || (session && !currentProfile) ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
+            <RefreshCw size={24} className="mx-auto mb-3 animate-spin text-blue-600" />
+            <p className="text-sm font-bold text-slate-700">جاري التحقق من الصلاحيات...</p>
+          </div>
+        ) : !isSupabaseConfigured ? (
+          <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-xs text-amber-950">
+            <AlertTriangle size={24} className="mx-auto mb-2 text-amber-700" />
+            <p className="text-sm font-extrabold">إعدادات Supabase غير مفعلة هنا</p>
+            <p className="mt-1.5 leading-6">
+              هاد الصفحة خاصة بالمشرفين فقط. فعّل مفاتيح Supabase فـ .env.local باش تسجل الدخول.
+            </p>
+            <Link
+              to="/"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
+            >
+              الرجوع للرئيسية
+            </Link>
+          </div>
+        ) : !session ? (
+          <section className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <Lock size={20} />
+              </div>
+              <div>
+                <h1 className="text-base font-black text-slate-900">
+                  دخول المشرف — أوراق الفيديو PDF
+                </h1>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  سجل الدخول بحساب المشرف باش تقاد وتطبع أوراق الشرح.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  البريد الإلكتروني
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="admin@example.com"
+                  dir="ltr"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  كلمة المرور
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="••••••••"
+                  dir="ltr"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+              {authError && (
+                <p className="rounded-lg bg-red-50 p-2.5 text-xs font-bold text-red-700">
+                  {authError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="h-10 w-full rounded-lg bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {authLoading ? "جاري الدخول..." : "دخول المشرف"}
+              </button>
+            </form>
+          </section>
+        ) : !canAccess ? (
+          <section className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xs sm:p-8">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <AlertTriangle size={22} />
+            </div>
+            <h1 className="text-lg font-black text-slate-900">
+              هاد الصفحة خاصة بالمشرف فقط
+            </h1>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              مسجل حالياً بحساب طالب (<span dir="ltr">{session.user.email}</span>).
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <Link
+                to="/modules"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
+              >
+                الرجوع للموديلات
+              </Link>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <LogOut size={14} />
+                تسجيل الخروج
+              </button>
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* Top Bar & Admin Switcher */}
+            <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-end">
+              <div>
+                <nav
+                  aria-label="مسار التنقل"
+                  className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-500"
+                >
+                  <Link to="/" className="text-blue-600 hover:underline">
+                    الرئيسية
+                  </Link>
+                  <span aria-hidden="true">/</span>
+                  <span className="font-bold text-slate-900">أوراق الفيديو PDF</span>
+                </nav>
+                <h1 className="text-balance text-2xl font-black text-slate-900 sm:text-3xl">
+                  استوديو أوراق العمل للطباعة وتصوير الفيديو
+                </h1>
+                <p className="mt-1 text-sm text-slate-600">
+                  صاوب ورقة عمل A4 بلوجو كبير واسم الموديل وألوان واضحة بدون أي خروج عن الإطار — يدوياً أو بكود JSON.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
+                  <Link
+                    to="/admin/lessons"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
+                  >
+                    <BookOpen size={14} />
+                    إدارة الدروس
+                  </Link>
+                  <Link
+                    to="/admin/users"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
+                  >
+                    <Users size={14} />
+                    إدارة المشتركين
+                  </Link>
+                  <Link
+                    to="/admin/studio"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
+                  >
+                    <Instagram size={14} />
+                    استوديو إنستغرام
+                  </Link>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white whitespace-nowrap">
+                    <FileText size={14} />
+                    أوراق الفيديو PDF
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <LogOut size={14} />
+                  خروج
+                </button>
+              </div>
+            </div>
+
+            {/* Main 2-Column Studio Workspace */}
+            <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+              {/* Right Column: Controls (Manual Builder + JSON Mode) */}
+              <div className="space-y-5 lg:col-span-5">
+                {/* Presets & Lesson Importer */}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-black text-slate-900">
+                      قوالب جاهزة أو استيراد درس
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => applyPreset(WORKSHEET_PRESETS[0].id)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-blue-600 whitespace-nowrap"
+                    >
+                      <RotateCcw size={13} />
+                      إعادة ضبط
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {WORKSHEET_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyPreset(preset.id)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                          activePresetId === preset.id
+                            ? "border-blue-600 bg-blue-50 text-blue-700"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row">
+                    <select
+                      value={selectedImportLessonId}
+                      onChange={(e) => setSelectedImportLessonId(e.target.value)}
+                      className="h-9 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                    >
+                      <option value="default-bilan">
+                        M104 · Le Bilan Comptable (الدرس النموذجي)
+                      </option>
+                      {adminLessons.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.module_code} · {l.title}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleImportFromLesson}
+                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                    >
+                      <FileSpreadsheet size={14} />
+                      تحويل لورقة عمل
+                    </button>
+                  </div>
+                </section>
+
+                {/* Mode Switcher: Manual vs JSON */}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchMode("manual")}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                          editorMode === "manual"
+                            ? "bg-white text-blue-700 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <Pencil size={13} />
+                        التعبئة اليدوية
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchMode("json")}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                          editorMode === "json"
+                            ? "bg-white text-blue-700 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <Code2 size={13} />
+                        كود JSON
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyAiPrompt()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                    >
+                      {copiedPrompt ? <Check size={13} /> : <Sparkles size={13} />}
+                      {copiedPrompt ? "تم نسخ البرومبت!" : "نسخ برومبت AI"}
+                    </button>
+                  </div>
+
+                  {editorMode === "json" ? (
+                    <div className="space-y-3">
+                      <p className="text-xs leading-6 text-slate-600">
+                        لصّق كود JSON هنا أو عدّلو مباشرة، ومن بعد ضغط على «تطبيق الكود» باش يتحدث التصميم والمعاينة فوراً.
+                      </p>
+
+                      <textarea
+                        value={jsonDraft}
+                        onChange={(e) => setJsonDraft(e.target.value)}
+                        rows={18}
+                        dir="ltr"
+                        spellCheck={false}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono-num text-xs leading-relaxed text-emerald-300 focus:border-blue-500 focus:outline-none"
+                      />
+
+                      {jsonError && (
+                        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700">
+                          {jsonError}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleApplyJson}
+                          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
+                        >
+                          {jsonApplied ? <Check size={15} /> : <Copy size={15} />}
+                          {jsonApplied ? "تم التطبيق على الورقة!" : "تطبيق الكود على المعاينة"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleFormatJson}
+                          className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                        >
+                          تنسيق JSON
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      {/* Header & Theme Settings */}
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-black text-slate-900">
+                          1. الترويسة، الموديل والألوان
+                        </h3>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              اختر الموديل
+                            </label>
+                            <select
+                              value={worksheet.moduleCode}
+                              onChange={(e) => handleModuleSelect(e.target.value)}
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            >
+                              {MODULES_CATALOG.map((m) => (
+                                <option key={m.code} value={m.code}>
+                                  {m.code} — {m.name_ar}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              شارة أعلى اليسار
+                            </label>
+                            <input
+                              type="text"
+                              value={worksheet.tag}
+                              onChange={(e) =>
+                                updateWorksheet((prev) => ({
+                                  ...prev,
+                                  tag: e.target.value,
+                                }))
+                              }
+                              placeholder="ورقة شرح الفيديو #01"
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              اسم الموديل بالعربية
+                            </label>
+                            <input
+                              type="text"
+                              value={worksheet.moduleNameAr}
+                              onChange={(e) =>
+                                updateWorksheet((prev) => ({
+                                  ...prev,
+                                  moduleNameAr: e.target.value,
+                                }))
+                              }
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              اسم الموديل بالفرنسية
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={worksheet.moduleName}
+                              onChange={(e) =>
+                                updateWorksheet((prev) => ({
+                                  ...prev,
+                                  moduleName: e.target.value,
+                                }))
+                              }
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            عنوان ورقة الشرح (كيظهر بخط عريض وواضح)
+                          </label>
+                          <input
+                            type="text"
+                            value={worksheet.title}
+                            onChange={(e) =>
+                              updateWorksheet((prev) => ({
+                                ...prev,
+                                title: e.target.value,
+                              }))
+                            }
+                            placeholder="مثال: Le Bilan Comptable — الحصيلة المحاسبية"
+                            className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-slate-700">
+                            عنوان فرعي (اختياري)
+                          </label>
+                          <input
+                            type="text"
+                            value={worksheet.subtitle}
+                            onChange={(e) =>
+                              updateWorksheet((prev) => ({
+                                ...prev,
+                                subtitle: e.target.value,
+                              }))
+                            }
+                            placeholder="شرح مبسط بالدارجة قبل الامتحان..."
+                            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Palette Swatches */}
+                        <div>
+                          <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                            ألوان الورقة (واضحة للكاميرا والطباعة)
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(Object.keys(WORKSHEET_THEMES) as WorksheetThemeId[]).map(
+                              (tKey) => {
+                                const palette = WORKSHEET_THEMES[tKey];
+                                const active = worksheet.theme === tKey;
+                                return (
+                                  <button
+                                    key={tKey}
+                                    type="button"
+                                    onClick={() =>
+                                      updateWorksheet((prev) => ({
+                                        ...prev,
+                                        theme: tKey,
+                                      }))
+                                    }
+                                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-right text-xs font-bold transition-colors ${
+                                      active
+                                        ? "border-blue-600 bg-blue-50 text-blue-900"
+                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                    }`}
+                                  >
+                                    <span className="flex shrink-0 items-center gap-1">
+                                      <span
+                                        className="h-4 w-4 rounded-sm"
+                                        style={{ backgroundColor: palette.primary }}
+                                      />
+                                      <span
+                                        className="h-4 w-4 rounded-sm"
+                                        style={{ backgroundColor: palette.secondary }}
+                                      />
+                                    </span>
+                                    <span className="truncate">{palette.label}</span>
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Font Scale + QR + Footer */}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              حجم الخط
+                            </label>
+                            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateWorksheet((prev) => ({
+                                    ...prev,
+                                    fontScale: "video_large",
+                                  }))
+                                }
+                                className={`rounded-md py-1.5 text-xs font-bold transition-colors ${
+                                  worksheet.fontScale === "video_large"
+                                    ? "bg-white text-blue-700 shadow-xs"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                كبير للفيديو
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateWorksheet((prev) => ({
+                                    ...prev,
+                                    fontScale: "balanced",
+                                  }))
+                                }
+                                className={`rounded-md py-1.5 text-xs font-bold transition-colors ${
+                                  worksheet.fontScale === "balanced"
+                                    ? "bg-white text-blue-700 shadow-xs"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                قياسي مكثف
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col justify-end">
+                            <label className="flex h-9 cursor-pointer items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800">
+                              <span>إظهار QR Code فالتذييل</span>
+                              <input
+                                type="checkbox"
+                                checked={worksheet.showQr}
+                                onChange={(e) =>
+                                  updateWorksheet((prev) => ({
+                                    ...prev,
+                                    showQr: e.target.checked,
+                                  }))
+                                }
+                                className="h-4 w-4 accent-blue-600"
+                              />
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              نص التذييل (أسفل الورقة)
+                            </label>
+                            <input
+                              type="text"
+                              value={worksheet.footerNote}
+                              onChange={(e) =>
+                                updateWorksheet((prev) => ({
+                                  ...prev,
+                                  footerNote: e.target.value,
+                                }))
+                              }
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
+                          {worksheet.showQr && (
+                            <div>
+                              <label className="mb-1 block text-xs font-bold text-slate-700">
+                                رابط QR Code
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={worksheet.qrUrl}
+                                onChange={(e) =>
+                                  updateWorksheet((prev) => ({
+                                    ...prev,
+                                    qrUrl: e.target.value,
+                                  }))
+                                }
+                                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-mono-num text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Blocks Editor */}
+                      <div className="space-y-3 border-t border-slate-200 pt-4">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-black text-slate-900">
+                            2. بلوكات الشرح والتمارين ({worksheet.blocks.length})
+                          </h3>
+                        </div>
+
+                        <div className="space-y-3">
+                          {worksheet.blocks.map((blk, idx) => (
+                            <div
+                              key={blk.id}
+                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                            >
+                              <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                                <span className="text-xs font-black text-blue-700">
+                                  {String(idx + 1).padStart(2, "0")}.{" "}
+                                  {BLOCK_TYPE_LABELS[blk.type]}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => moveBlock(idx, -1)}
+                                    disabled={idx === 0}
+                                    aria-label="تحريك للأعلى"
+                                    className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                                  >
+                                    <ArrowUp size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => moveBlock(idx, 1)}
+                                    disabled={idx === worksheet.blocks.length - 1}
+                                    aria-label="تحريك للأسفل"
+                                    className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                                  >
+                                    <ArrowDown size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => duplicateBlock(idx)}
+                                    aria-label="نسخ البلوك"
+                                    className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                  >
+                                    <Layers size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeBlock(blk.id)}
+                                    aria-label="حذف البلوك"
+                                    className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Block-specific fields */}
+                              {blk.type === "concept" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "concept"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان الفكرة (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <input
+                                    type="text"
+                                    dir="ltr"
+                                    value={blk.fr ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "concept"
+                                          ? { ...b, fr: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="Phrase clé en français (optionnel)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                                  />
+                                  <textarea
+                                    rows={3}
+                                    value={blk.darija}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "concept"
+                                          ? { ...b, darija: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="الشرح بالدارجة..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-6"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "formula" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "formula"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="اسم القاعدة"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <input
+                                    type="text"
+                                    dir="ltr"
+                                    value={blk.equation}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "formula"
+                                          ? { ...b, equation: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="TOTAL ACTIF = TOTAL PASSIF"
+                                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 font-mono-num text-xs font-bold"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={blk.note ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "formula"
+                                          ? { ...b, note: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="ملاحظة سريعة بالدارجة (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "steps" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "steps"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان الخطوات"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <textarea
+                                    rows={4}
+                                    value={blk.items.join("\n")}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "steps"
+                                          ? {
+                                              ...b,
+                                              items: e.target.value.split("\n"),
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="كل خطوة في سطر جديد..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-6"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "table" && (
+                                <div className="space-y-2">
+                                  <div className="flex gap-2">
+                                    <input
+                                      type="text"
+                                      value={blk.title ?? ""}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "table"
+                                            ? { ...b, title: e.target.value }
+                                            : b
+                                        )
+                                      }
+                                      placeholder="عنوان الجدول"
+                                      className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                    />
+                                    <select
+                                      value={blk.dir ?? "ltr"}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "table"
+                                            ? {
+                                                ...b,
+                                                dir:
+                                                  e.target.value === "rtl"
+                                                    ? "rtl"
+                                                    : "ltr",
+                                              }
+                                            : b
+                                        )
+                                      }
+                                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold"
+                                    >
+                                      <option value="ltr">يسار ← يمين (فرنسي/أرقام)</option>
+                                      <option value="rtl">يمين ← يسار (عربي)</option>
+                                    </select>
+                                  </div>
+
+                                  {/* Headers Editor */}
+                                  <div className="space-y-1">
+                                    <span className="text-[11px] font-bold text-slate-500">
+                                      عناوين الأعمدة:
+                                    </span>
+                                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                                      {blk.headers.map((h, hIdx) => (
+                                        <input
+                                          key={hIdx}
+                                          type="text"
+                                          value={h}
+                                          onChange={(e) =>
+                                            updateBlock(blk.id, (b) => {
+                                              if (b.type !== "table") return b;
+                                              const headers = [...b.headers];
+                                              headers[hIdx] = e.target.value;
+                                              return { ...b, headers };
+                                            })
+                                          }
+                                          className="h-7 rounded border border-blue-200 bg-blue-50/50 px-2 text-xs font-bold"
+                                        />
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  {/* Rows Editor */}
+                                  <div className="space-y-1.5">
+                                    <span className="text-[11px] font-bold text-slate-500">
+                                      السطور (اترك الخانة فارغة باش تعمرها بالستيلو فالفيديو):
+                                    </span>
+                                    {blk.rows.map((row, rIdx) => (
+                                      <div key={rIdx} className="flex items-center gap-1">
+                                        <div className="grid flex-1 grid-cols-2 gap-1 sm:grid-cols-3">
+                                          {blk.headers.map((_, cIdx) => (
+                                            <input
+                                              key={cIdx}
+                                              type="text"
+                                              value={row[cIdx] ?? ""}
+                                              onChange={(e) =>
+                                                updateBlock(blk.id, (b) => {
+                                                  if (b.type !== "table") return b;
+                                                  const rows = b.rows.map((r) => [...r]);
+                                                  while (
+                                                    rows[rIdx].length < b.headers.length
+                                                  ) {
+                                                    rows[rIdx].push("");
+                                                  }
+                                                  rows[rIdx][cIdx] = e.target.value;
+                                                  return { ...b, rows };
+                                                })
+                                              }
+                                              placeholder="فارغ للحل"
+                                              className="h-7 rounded border border-slate-200 bg-white px-2 text-xs"
+                                            />
+                                          ))}
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateBlock(blk.id, (b) => {
+                                              if (
+                                                b.type !== "table" ||
+                                                b.rows.length <= 1
+                                              )
+                                                return b;
+                                              return {
+                                                ...b,
+                                                rows: b.rows.filter(
+                                                  (_, idx2) => idx2 !== rIdx
+                                                ),
+                                              };
+                                            })
+                                          }
+                                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-red-500 hover:bg-red-50"
+                                        >
+                                          <Trash2 size={12} />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "table"
+                                            ? {
+                                                ...b,
+                                                rows: [
+                                                  ...b.rows,
+                                                  b.headers.map(() => ""),
+                                                ],
+                                              }
+                                            : b
+                                        )
+                                      }
+                                      className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                    >
+                                      + سطر
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "table" && b.headers.length < 6
+                                            ? {
+                                                ...b,
+                                                headers: [
+                                                  ...b.headers,
+                                                  `عمود ${b.headers.length + 1}`,
+                                                ],
+                                                rows: b.rows.map((r) => [...r, ""]),
+                                              }
+                                            : b
+                                        )
+                                      }
+                                      className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                    >
+                                      + عمود
+                                    </button>
+                                    {blk.headers.length > 2 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "table" && b.headers.length > 2
+                                              ? {
+                                                  ...b,
+                                                  headers: b.headers.slice(0, -1),
+                                                  rows: b.rows.map((r) =>
+                                                    r.slice(0, -1)
+                                                  ),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                                      >
+                                        - عمود
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {blk.type === "comparison" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "comparison"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان المقارنة (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                      <input
+                                        type="text"
+                                        value={blk.leftTitle}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "comparison"
+                                              ? { ...b, leftTitle: e.target.value }
+                                              : b
+                                          )
+                                        }
+                                        placeholder="عنوان العمود 1"
+                                        className="h-8 w-full rounded-lg border border-emerald-200 bg-white px-2.5 text-xs font-bold"
+                                      />
+                                      <textarea
+                                        rows={3}
+                                        value={blk.leftItems.join("\n")}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "comparison"
+                                              ? {
+                                                  ...b,
+                                                  leftItems:
+                                                    e.target.value.split("\n"),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        placeholder="كل عنصر في سطر..."
+                                        className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                      />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      <input
+                                        type="text"
+                                        value={blk.rightTitle}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "comparison"
+                                              ? { ...b, rightTitle: e.target.value }
+                                              : b
+                                          )
+                                        }
+                                        placeholder="عنوان العمود 2"
+                                        className="h-8 w-full rounded-lg border border-blue-200 bg-white px-2.5 text-xs font-bold"
+                                      />
+                                      <textarea
+                                        rows={3}
+                                        value={blk.rightItems.join("\n")}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "comparison"
+                                              ? {
+                                                  ...b,
+                                                  rightItems:
+                                                    e.target.value.split("\n"),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        placeholder="كل عنصر في سطر..."
+                                        className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {blk.type === "practice" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "practice"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان التمرين"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <textarea
+                                    rows={3}
+                                    value={blk.prompt}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "practice"
+                                          ? { ...b, prompt: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="نص السؤال أو التمرين..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-6"
+                                  />
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        شكل مساحة الكتابة
+                                      </label>
+                                      <select
+                                        value={blk.spaceStyle}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "practice"
+                                              ? {
+                                                  ...b,
+                                                  spaceStyle:
+                                                    e.target.value === "grid" ||
+                                                    e.target.value === "blank"
+                                                      ? e.target.value
+                                                      : "lined",
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold"
+                                      >
+                                        <option value="lined">سطور متقطعة للكتابة</option>
+                                        <option value="grid">شبكة مربعات (حسابات)</option>
+                                        <option value="blank">إطار أبيض فارغ</option>
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        عدد السطور ({blk.answerSpaceLines})
+                                      </label>
+                                      <input
+                                        type="range"
+                                        min={2}
+                                        max={12}
+                                        value={blk.answerSpaceLines}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "practice"
+                                              ? {
+                                                  ...b,
+                                                  answerSpaceLines: Number(
+                                                    e.target.value
+                                                  ),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="mt-1.5 w-full accent-blue-600"
+                                      />
+                                    </div>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={blk.solutionHint ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "practice"
+                                          ? { ...b, solutionHint: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="تلميح صغير (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "callout" && (
+                                <div className="space-y-2">
+                                  <div className="flex gap-2">
+                                    <select
+                                      value={blk.kind}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "callout"
+                                            ? {
+                                                ...b,
+                                                kind:
+                                                  e.target.value === "tip"
+                                                    ? "tip"
+                                                    : "trap",
+                                              }
+                                            : b
+                                        )
+                                      }
+                                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold"
+                                    >
+                                      <option value="trap">فخ الامتحان (!)</option>
+                                      <option value="tip">نصيحة مهمة (★)</option>
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={blk.title}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "callout"
+                                            ? { ...b, title: e.target.value }
+                                            : b
+                                        )
+                                      }
+                                      placeholder="العنوان"
+                                      className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                    />
+                                  </div>
+                                  <textarea
+                                    rows={2}
+                                    value={blk.text}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "callout"
+                                          ? { ...b, text: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="نص التنبيه..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "vocab" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "vocab"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان القاموس"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  {blk.items.map((item, vIdx) => (
+                                    <div key={vIdx} className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        dir="ltr"
+                                        value={item.fr}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "vocab") return b;
+                                            const items = [...b.items];
+                                            items[vIdx] = {
+                                              ...items[vIdx],
+                                              fr: e.target.value,
+                                            };
+                                            return { ...b, items };
+                                          })
+                                        }
+                                        placeholder="Terme FR"
+                                        className="h-7 flex-1 rounded border border-slate-200 bg-white px-2 text-xs"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={item.ar}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "vocab") return b;
+                                            const items = [...b.items];
+                                            items[vIdx] = {
+                                              ...items[vIdx],
+                                              ar: e.target.value,
+                                            };
+                                            return { ...b, items };
+                                          })
+                                        }
+                                        placeholder="المعنى بالعربية"
+                                        className="h-7 flex-1 rounded border border-slate-200 bg-white px-2 text-xs"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "vocab"
+                                              ? {
+                                                  ...b,
+                                                  items: b.items.filter(
+                                                    (_, i2) => i2 !== vIdx
+                                                  ),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-red-500 hover:bg-red-50"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "vocab"
+                                          ? {
+                                              ...b,
+                                              items: [...b.items, { fr: "", ar: "" }],
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                  >
+                                    + مصطلح
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Add Block Buttons */}
+                        <div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/40 p-3">
+                          <p className="mb-2 text-xs font-black text-slate-800">
+                            إضافة بلوك جديد للورقة:
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              Object.keys(BLOCK_TYPE_LABELS) as WorksheetBlock["type"][]
+                            ).map((bType) => (
+                              <button
+                                key={bType}
+                                type="button"
+                                onClick={() => addBlock(bType)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white whitespace-nowrap"
+                              >
+                                <Plus size={12} />
+                                {BLOCK_TYPE_LABELS[bType]}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Left Column: Live A4 WYSIWYG Preview & Export Actions */}
+              <div className="lg:sticky lg:top-20 lg:col-span-7">
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                      <h2 className="text-sm font-black text-slate-900">
+                        معاينة الطباعة الحقيقية (مقاس A4 مضبوط)
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {builtResult
+                          ? `${builtResult.pageCount} ${
+                              builtResult.pageCount === 1 ? "صفحة A4" : "صفحات A4"
+                            } — ما كاين حتى خروج عن الإطار`
+                          : "جاري تحضير المعاينة..."}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handlePrintNow()}
+                        disabled={printingPdf || downloadingPdf}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap"
+                      >
+                        <Printer size={15} className="text-blue-600" />
+                        {printingPdf ? "جاري التجهيز..." : "طباعة فورية (A4)"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadPdf()}
+                        disabled={downloadingPdf || printingPdf}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60 whitespace-nowrap"
+                      >
+                        <Download size={15} />
+                        {downloadingPdf ? "جاري إنشاء PDF..." : "تحميل PDF للطباعة"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {exportFeedback && (
+                    <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900">
+                      {exportFeedback}
+                    </div>
+                  )}
+
+                  {builtResult && builtResult.overflowedBlockIds.length > 0 && (
+                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-950">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-700" />
+                      <span>
+                        كاين بلوك طويل بزاف على صفحة A4 وحدة. قسمو على جوج بلوكات أو اختار حجم خط «قياسي مكثف» باش يبان كامل.
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    ref={previewContainerRef}
+                    className="mt-4 flex flex-col items-center gap-5 rounded-xl border border-slate-200 bg-slate-100/90 p-3 sm:p-4"
+                  >
+                    {buildingPreview && !builtResult ? (
+                      <div className="flex h-96 items-center justify-center text-xs font-bold text-slate-500">
+                        <RefreshCw size={18} className="ml-2 animate-spin text-blue-600" />
+                        جاري ترتيب الصفحات...
+                      </div>
+                    ) : (
+                      builtResult?.previewPagesHtml.map((pageHtml, idx) => {
+                        const scaledW = Math.round(A4_PAGE_WIDTH_PX * previewScale);
+                        const scaledH = Math.round(A4_PAGE_HEIGHT_PX * previewScale);
+                        return (
+                          <div key={idx} className="flex flex-col items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+                              صفحة {idx + 1} من {builtResult.pageCount} (A4)
+                            </span>
+                            <div
+                              dir="ltr"
+                              style={{ width: `${scaledW}px`, height: `${scaledH}px` }}
+                              className="relative overflow-hidden rounded-lg bg-white shadow-md ring-1 ring-slate-300/70"
+                            >
+                              <iframe
+                                title={`معاينة صفحة ${idx + 1}`}
+                                srcDoc={wrapSinglePagePreviewDoc(pageHtml)}
+                                style={{
+                                  position: "absolute",
+                                  top: 0,
+                                  left: 0,
+                                  width: `${A4_PAGE_WIDTH_PX}px`,
+                                  height: `${A4_PAGE_HEIGHT_PX}px`,
+                                  transform: `scale(${previewScale})`,
+                                  transformOrigin: "top left",
+                                  border: 0,
+                                  pointerEvents: "none",
+                                  display: "block",
+                                }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+          </>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

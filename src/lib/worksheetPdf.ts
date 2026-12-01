@@ -1,0 +1,1702 @@
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
+import QRCode from "qrcode";
+import { MODULES_CATALOG, type LessonData } from "../data/curriculum";
+
+export type WorksheetThemeId =
+  | "royal_emerald"
+  | "cobalt_gold"
+  | "emerald_sky"
+  | "crimson_navy";
+
+export type WorksheetFontScale = "video_large" | "balanced";
+
+export type WorksheetBlock =
+  | {
+      id: string;
+      type: "concept";
+      title?: string;
+      fr?: string;
+      darija: string;
+    }
+  | {
+      id: string;
+      type: "formula";
+      title: string;
+      equation: string;
+      note?: string;
+    }
+  | {
+      id: string;
+      type: "steps";
+      title: string;
+      items: string[];
+    }
+  | {
+      id: string;
+      type: "table";
+      title?: string;
+      headers: string[];
+      rows: string[][];
+      dir?: "ltr" | "rtl";
+    }
+  | {
+      id: string;
+      type: "comparison";
+      title?: string;
+      leftTitle: string;
+      leftItems: string[];
+      rightTitle: string;
+      rightItems: string[];
+    }
+  | {
+      id: string;
+      type: "practice";
+      title: string;
+      prompt: string;
+      answerSpaceLines: number;
+      spaceStyle: "lined" | "grid" | "blank";
+      solutionHint?: string;
+    }
+  | {
+      id: string;
+      type: "callout";
+      kind: "tip" | "trap";
+      title: string;
+      text: string;
+    }
+  | {
+      id: string;
+      type: "vocab";
+      title?: string;
+      items: { fr: string; ar: string }[];
+    };
+
+export interface WorksheetData {
+  theme: WorksheetThemeId;
+  fontScale: WorksheetFontScale;
+  moduleCode: string;
+  moduleName: string;
+  moduleNameAr: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  showQr: boolean;
+  qrUrl: string;
+  footerNote: string;
+  blocks: WorksheetBlock[];
+}
+
+export interface WorksheetThemePalette {
+  id: WorksheetThemeId;
+  label: string;
+  frameBorder: string;
+  primary: string;
+  primaryDark: string;
+  primarySoft: string;
+  primaryBorder: string;
+  secondary: string;
+  secondarySoft: string;
+  secondaryBorder: string;
+  accent: string;
+  accentSoft: string;
+  accentBorder: string;
+  accentText: string;
+  logoGradientStart: string;
+  logoGradientEnd: string;
+}
+
+export const WORKSHEET_THEMES: Record<WorksheetThemeId, WorksheetThemePalette> = {
+  royal_emerald: {
+    id: "royal_emerald",
+    label: "أزرق ملكي وأخضر (هوية المنصة)",
+    frameBorder: "#1D4ED8",
+    primary: "#1D4ED8",
+    primaryDark: "#1E3A8A",
+    primarySoft: "#EFF6FF",
+    primaryBorder: "#93C5FD",
+    secondary: "#047857",
+    secondarySoft: "#ECFDF5",
+    secondaryBorder: "#6EE7B7",
+    accent: "#D97706",
+    accentSoft: "#FFFBEB",
+    accentBorder: "#FCD34D",
+    accentText: "#92400E",
+    logoGradientStart: "#2563EB",
+    logoGradientEnd: "#059669",
+  },
+  cobalt_gold: {
+    id: "cobalt_gold",
+    label: "كحلي وذهبي ناصع (تباين قوي للكاميرا)",
+    frameBorder: "#0F172A",
+    primary: "#1E3A8A",
+    primaryDark: "#0F172A",
+    primarySoft: "#F1F5F9",
+    primaryBorder: "#94A3B8",
+    secondary: "#B45309",
+    secondarySoft: "#FEF3C7",
+    secondaryBorder: "#F59E0B",
+    accent: "#047857",
+    accentSoft: "#ECFDF5",
+    accentBorder: "#6EE7B7",
+    accentText: "#065F46",
+    logoGradientStart: "#0F172A",
+    logoGradientEnd: "#D97706",
+  },
+  emerald_sky: {
+    id: "emerald_sky",
+    label: "أخضر زمردي وأزرق سماوي",
+    frameBorder: "#047857",
+    primary: "#047857",
+    primaryDark: "#064E3B",
+    primarySoft: "#ECFDF5",
+    primaryBorder: "#6EE7B7",
+    secondary: "#1D4ED8",
+    secondarySoft: "#EFF6FF",
+    secondaryBorder: "#93C5FD",
+    accent: "#0284C7",
+    accentSoft: "#F0F9FF",
+    accentBorder: "#7DD3FC",
+    accentText: "#075985",
+    logoGradientStart: "#059669",
+    logoGradientEnd: "#2563EB",
+  },
+  crimson_navy: {
+    id: "crimson_navy",
+    label: "أحمر مرجاني وكحلي (لتصحيح الفخاخ)",
+    frameBorder: "#B91C1C",
+    primary: "#DC2626",
+    primaryDark: "#7F1D1D",
+    primarySoft: "#FEF2F2",
+    primaryBorder: "#FCA5A5",
+    secondary: "#1E3A8A",
+    secondarySoft: "#EFF6FF",
+    secondaryBorder: "#93C5FD",
+    accent: "#D97706",
+    accentSoft: "#FFFBEB",
+    accentBorder: "#FCD34D",
+    accentText: "#92400E",
+    logoGradientStart: "#DC2626",
+    logoGradientEnd: "#1E3A8A",
+  },
+};
+
+export interface WorksheetPreset {
+  id: string;
+  label: string;
+  data: WorksheetData;
+}
+
+export const WORKSHEET_PRESETS: WorksheetPreset[] = [
+  {
+    id: "bilan_video",
+    label: "شرح درس البيلان (M104)",
+    data: {
+      theme: "royal_emerald",
+      fontScale: "video_large",
+      moduleCode: "M104",
+      moduleName: "Comptabilité générale 1",
+      moduleNameAr: "المحاسبة العامة 1",
+      title: "Le Bilan Comptable — الحصيلة المحاسبية",
+      subtitle: "الفهم المبسط للأصول والخصوم والتوازن المحاسبي من الصفر",
+      tag: "ورقة شرح الفيديو #01",
+      showQr: true,
+      qrUrl: "https://gestion-bdarija.app/module/M104",
+      footerNote: "@gestionbdarija · الشرح التفاعلي الكامل على المنصة",
+      blocks: [
+        {
+          id: "blk-1",
+          type: "concept",
+          title: "شنو هو Le Bilan ببساطة؟",
+          fr: "Le Bilan est une photographie du patrimoine de l'entreprise à une date donnée.",
+          darija:
+            "الحصيلة المحاسبية بحال تصويرة كتاخدها للشركة فواحد النهار محدد: اليسار (Actif) كيبين فين مشاو الفلوس، واليمين (Passif) كيبين منين جاو الفلوس.",
+        },
+        {
+          id: "blk-2",
+          type: "formula",
+          title: "القاعدة الذهبية للتوازن",
+          equation: "TOTAL ACTIF = TOTAL PASSIF",
+          note: "ديما مجموع الاستعمالات خاصو يساوي مجموع المصادر درهم بدرهم!",
+        },
+        {
+          id: "blk-3",
+          type: "comparison",
+          title: "الفرق بين الجهتين",
+          leftTitle: "L'ACTIF (الأصول / فين مشاو)",
+          leftItems: [
+            "المحل، الماكينات، الطوموبيلات",
+            "السلعة فـ السطوك (Marchandises)",
+            "الفلوس فـ البانكة ولا الصندوق",
+          ],
+          rightTitle: "LE PASSIF (الخصوم / منين جاو)",
+          rightItems: [
+            "راس المال ديال الشركاء (Capital)",
+            "الكريديات ديال البانكة (Emprunts)",
+            "ديون الفورنيسور (Fournisseurs)",
+          ],
+        },
+        {
+          id: "blk-4",
+          type: "practice",
+          title: "تطبيق مباشر بالقلم (نحسبوه مجموعين)",
+          prompt:
+            "شركة عندها Capital = 200 000 DH و Emprunt = 80 000 DH، وشرات محل بـ 180 000 DH وسلعة بـ 60 000 DH. شحال خاص يبقى فـ البانكة باش يكون البيلان متوازن؟",
+          answerSpaceLines: 5,
+          spaceStyle: "lined",
+          solutionHint: "مجموع Passif = 280 000 DH -> البنك = 280 000 - (180 000 + 60 000)",
+        },
+        {
+          id: "blk-5",
+          type: "callout",
+          kind: "trap",
+          title: "فخ الامتحان — رد البال!",
+          text: "عمرك تحط دين الفورنيسور فـ Actif! الكريدي اللي عليك راه مصدر تمويل (Passif) ماشي من ممتلكاتك.",
+        },
+      ],
+    },
+  },
+  {
+    id: "live_exercise",
+    label: "ورقة تمرين تفاعلي مع مساحة للحل",
+    data: {
+      theme: "cobalt_gold",
+      fontScale: "video_large",
+      moduleCode: "M107",
+      moduleName: "Comptabilité générale 2",
+      moduleNameAr: "المحاسبة العامة 2",
+      title: "Les Amortissements — حساب الاهتلاك الخطي",
+      subtitle: "تطبيق عملي خطوة بخطوة على الماكينات والمعدات",
+      tag: "تمرين الفيديو #02",
+      showQr: false,
+      qrUrl: "https://gestion-bdarija.app/module/M107",
+      footerNote: "@gestionbdarija · ورقة عمل خاصة بالشرح المباشر",
+      blocks: [
+        {
+          id: "blk-ex-1",
+          type: "formula",
+          title: "علاقة الاهتلاك الخطي (Amortissement Linéaire)",
+          equation: "Annuité = VO × Taux × (n / 12)",
+          note: "VO = القيمة الأصلية HT | Taux = 100 / المدة | n = عدد الأشهر فالعام.",
+        },
+        {
+          id: "blk-ex-2",
+          type: "table",
+          title: "معطيات التمرين (عمر الجدول فالشرح)",
+          dir: "ltr",
+          headers: ["Immobilisation", "VO (HT)", "Date d'achat", "Durée", "Taux (%)"],
+          rows: [
+            ["Matériel informatique", "60 000 DH", "01/04/2025", "5 ans", ""],
+            ["Matériel de transport", "180 000 DH", "01/01/2025", "5 ans", ""],
+          ],
+        },
+        {
+          id: "blk-ex-3",
+          type: "practice",
+          title: "منطقة الحل والشرح المباشر",
+          prompt: "1) احسب معدل الاهتلاك Taux لكل آلة.  2) احسب قسط الاهتلاك Annuité لسنة 2025.",
+          answerSpaceLines: 8,
+          spaceStyle: "grid",
+          solutionHint: "تذكر القاعدة: الآلة الأولى استُعملت 9 أشهر فقط فـ 2025 (من أبريل إلى دجنبر).",
+        },
+      ],
+    },
+  },
+  {
+    id: "traps_cheatsheet",
+    label: "ورقة فخاخ ومصطلحات (سريعة)",
+    data: {
+      theme: "crimson_navy",
+      fontScale: "video_large",
+      moduleCode: "M106",
+      moduleName: "Marketing",
+      moduleNameAr: "التسويق",
+      title: "المزيج التسويقي 4P وأشهر الأخطاء",
+      subtitle: "خلاصة مركزة قبل الفرض والامتحان الوطني",
+      tag: "كبسولة سريعة",
+      showQr: true,
+      qrUrl: "https://gestion-bdarija.app/module/M106",
+      footerNote: "@gestionbdarija · التسويق بالدارجة",
+      blocks: [
+        {
+          id: "blk-mk-1",
+          type: "steps",
+          title: "العناصر الأربعة للمزيج التسويقي (4P)",
+          items: [
+            "Produit (المنتج): الجودة، التصميم، العلامة التجارية، والتغليف.",
+            "Prix (الثمن): استراتيجية التسعير، التخفيضات، وشروط الأداء.",
+            "Place / Distribution (التوزيع): قنوات البيع ونقط الوصول للزبون.",
+            "Promotion / Communication (التواصل): الإشهار، التسويق الرقمي، والعلاقات العامة.",
+          ],
+        },
+        {
+          id: "blk-mk-2",
+          type: "vocab",
+          title: "مصطلحات خاصك تعقل عليها",
+          items: [
+            { fr: "Cible (Target)", ar: "الفئة المستهدفة" },
+            { fr: "Positionnement", ar: "التموقع فذهن المستهلك" },
+            { fr: "Part de marché", ar: "الحصة من السوق" },
+            { fr: "Fidélisation", ar: "الحفاظ على وفاء الزبناء" },
+          ],
+        },
+        {
+          id: "blk-mk-3",
+          type: "callout",
+          kind: "tip",
+          title: "نصيحة للامتحان",
+          text: "ديما ربط قرار التسعير والتوزيع مع القدرة الشرائية ديال الفئة المستهدفة (Cible) باش تكون الإجابة مقنعة.",
+        },
+      ],
+    },
+  },
+];
+
+// A4 exact pixel dimensions at 96 DPI (210mm x 297mm)
+export const A4_PAGE_WIDTH_PX = 794;
+export const A4_PAGE_HEIGHT_PX = 1123;
+const PAGE_OUTER_PADDING_PX = 22;
+const FRAME_INNER_PADDING_PX = 16;
+const FRAME_BORDER_PX = 3;
+const INNER_BODY_WIDTH_PX =
+  A4_PAGE_WIDTH_PX - (PAGE_OUTER_PADDING_PX + FRAME_INNER_PADDING_PX + FRAME_BORDER_PX) * 2;
+const INNER_FRAME_HEIGHT_PX = A4_PAGE_HEIGHT_PX - PAGE_OUTER_PADDING_PX * 2;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatText(value: string): string {
+  return escapeHtml(value).replace(/\r?\n/g, "<br />");
+}
+
+function isLatinText(value: string): boolean {
+  const arabicChars = (value.match(/[\u0600-\u06FF]/g) || []).length;
+  const latinChars = (value.match(/[A-Za-z]/g) || []).length;
+  return latinChars > arabicChars;
+}
+
+export function createWorksheetBlockId(): string {
+  return `blk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+interface ScaleMetrics {
+  titleSize: number;
+  subtitleSize: number;
+  blockTitleSize: number;
+  bodySize: number;
+  equationSize: number;
+  smallSize: number;
+  cellPadY: number;
+  blockGap: number;
+  lineRowHeight: number;
+}
+
+function getScaleMetrics(fontScale: WorksheetFontScale): ScaleMetrics {
+  if (fontScale === "video_large") {
+    return {
+      titleSize: 22,
+      subtitleSize: 13.5,
+      blockTitleSize: 14,
+      bodySize: 13.5,
+      equationSize: 16,
+      smallSize: 11.5,
+      cellPadY: 9,
+      blockGap: 12,
+      lineRowHeight: 30,
+    };
+  }
+  return {
+    titleSize: 19,
+    subtitleSize: 12.5,
+    blockTitleSize: 13,
+    bodySize: 12,
+    equationSize: 14,
+    smallSize: 10.5,
+    cellPadY: 7,
+    blockGap: 9,
+    lineRowHeight: 24,
+  };
+}
+
+function renderLogoSvg(palette: WorksheetThemePalette, sizePx: number): string {
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 120 120" style="display:block;flex-shrink:0;">
+      <defs>
+        <linearGradient id="gbSheetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${palette.logoGradientStart}" />
+          <stop offset="100%" stop-color="${palette.logoGradientEnd}" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="24" fill="url(#gbSheetGrad)" />
+      <rect x="6" y="6" width="108" height="108" rx="19" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="2.5" />
+      <text x="60" y="75" font-family="Cairo, Arial, Helvetica, sans-serif" font-size="54" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="-2">GB</text>
+    </svg>
+  `;
+}
+
+function renderFirstPageHeaderHtml(
+  data: WorksheetData,
+  palette: WorksheetThemePalette,
+  m: ScaleMetrics
+): string {
+  const titleDir = isLatinText(data.title) ? "ltr" : "rtl";
+  return `
+    <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 12px; background-color: ${palette.primarySoft}; padding: 14px 16px; margin-bottom: ${m.blockGap}px; overflow: hidden;">
+      <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <tr>
+          <td style="width: 78px; vertical-align: middle; padding-left: 14px;">
+            ${renderLogoSvg(palette, 64)}
+          </td>
+          <td style="vertical-align: middle; text-align: right;">
+            <div style="margin-bottom: 5px;">
+              <span dir="ltr" style="display: inline-block; font-size: 16px; font-weight: 900; color: ${palette.primaryDark}; letter-spacing: -0.2px; vertical-align: middle;">
+                Gestion <span style="color: ${palette.secondary};">Bdarija</span>
+              </span>
+              <span style="margin: 0 7px; color: #94A3B8; font-weight: 700;">|</span>
+              <span dir="ltr" style="display: inline-block; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 6px; vertical-align: middle;">
+                ${escapeHtml(data.moduleCode || "M104")}
+              </span>
+              ${
+                data.moduleName || data.moduleNameAr
+                  ? `<span style="font-size: 12.5px; font-weight: 800; color: #0F172A; margin-right: 6px; vertical-align: middle;">
+                      ${escapeHtml(data.moduleNameAr || data.moduleName)}
+                    </span>`
+                  : ""
+              }
+            </div>
+            <div dir="${titleDir}" style="font-size: ${m.titleSize}px; font-weight: 900; line-height: 1.32; color: #0F172A; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
+              ${escapeHtml(data.title || "عنوان ورقة الشرح")}
+            </div>
+            ${
+              data.subtitle
+                ? `<div dir="rtl" style="font-size: ${m.subtitleSize}px; font-weight: 600; line-height: 1.55; color: #334155; margin-top: 4px; word-break: break-word; overflow-wrap: anywhere;">
+                    ${formatText(data.subtitle)}
+                  </div>`
+                : ""
+            }
+          </td>
+          ${
+            data.tag.trim()
+              ? `<td style="width: 128px; vertical-align: top; text-align: left;">
+                  <div style="display: inline-block; background-color: #FFFFFF; border: 2px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 900; text-align: center; line-height: 1.4; word-break: break-word;">
+                    ${escapeHtml(data.tag)}
+                  </div>
+                  ${
+                    data.moduleName && data.moduleNameAr
+                      ? `<div dir="ltr" style="margin-top: 6px; font-size: 10px; font-weight: 700; color: #475569; text-align: left; word-break: break-word;">
+                          ${escapeHtml(data.moduleName)}
+                        </div>`
+                      : ""
+                  }
+                </td>`
+              : ""
+          }
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function renderContinuationHeaderHtml(
+  data: WorksheetData,
+  palette: WorksheetThemePalette,
+  pageNumber: number
+): string {
+  return `
+    <div style="border: 1.5px solid ${palette.primaryBorder}; border-radius: 10px; background-color: ${palette.primarySoft}; padding: 9px 14px; margin-bottom: 11px; overflow: hidden;">
+      <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <tr>
+          <td style="width: 42px; vertical-align: middle; padding-left: 10px;">
+            ${renderLogoSvg(palette, 32)}
+          </td>
+          <td style="vertical-align: middle; text-align: right;">
+            <span dir="ltr" style="font-size: 12.5px; font-weight: 900; color: ${palette.primaryDark};">Gestion Bdarija</span>
+            <span style="margin: 0 6px; color: #94A3B8;">·</span>
+            <span dir="ltr" style="font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; font-weight: 700; color: ${palette.primary};">${escapeHtml(
+              data.moduleCode
+            )}</span>
+            <span style="margin: 0 6px; color: #94A3B8;">·</span>
+            <span style="font-size: 12.5px; font-weight: 800; color: #0F172A;">${escapeHtml(
+              data.title
+            )}</span>
+          </td>
+          <td style="width: 105px; vertical-align: middle; text-align: left; font-size: 11px; font-weight: 800; color: ${palette.secondary};">
+            تابع · صفحة ${pageNumber}
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function renderFooterHtml(
+  data: WorksheetData,
+  palette: WorksheetThemePalette,
+  qrDataUrl: string,
+  pageNumber: number,
+  totalPages: number
+): string {
+  const showQrOnPage = data.showQr && qrDataUrl && pageNumber === totalPages;
+  return `
+    <div style="border-top: 2px solid ${palette.primaryBorder}; padding-top: 9px; margin-top: auto;">
+      <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <tr>
+          <td style="vertical-align: middle; text-align: right;">
+            <div style="font-size: 11.5px; font-weight: 800; color: ${palette.primaryDark}; word-break: break-word;">
+              ${escapeHtml(data.footerNote || "@gestionbdarija · Gestion Bdarija")}
+            </div>
+            <div style="font-size: 10.5px; font-weight: 700; color: #64748B; margin-top: 2px;">
+              <span dir="ltr" style="font-family: 'IBM Plex Mono', monospace; color: ${palette.primary};">${escapeHtml(
+                data.moduleCode
+              )}</span>
+              ${
+                data.moduleNameAr
+                  ? `<span> · ${escapeHtml(data.moduleNameAr)}</span>`
+                  : ""
+              }
+            </div>
+          </td>
+          <td style="width: ${showQrOnPage ? "175px" : "115px"}; vertical-align: middle; text-align: left;">
+            <table dir="ltr" style="border-collapse: collapse; margin-right: auto;">
+              <tr>
+                <td style="vertical-align: middle; padding-right: ${showQrOnPage ? "10px" : "0"};">
+                  <div style="display: inline-block; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 700; color: ${palette.primaryDark};">
+                    ${pageNumber} / ${totalPages}
+                  </div>
+                </td>
+                ${
+                  showQrOnPage
+                    ? `<td style="vertical-align: middle;">
+                        <div style="border: 1.5px solid ${palette.primaryBorder}; border-radius: 6px; padding: 3px; background-color: #FFFFFF;">
+                          <img src="${qrDataUrl}" alt="QR" style="width: 44px; height: 44px; display: block;" />
+                        </div>
+                      </td>`
+                    : ""
+                }
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function renderBlockHtml(
+  block: WorksheetBlock,
+  palette: WorksheetThemePalette,
+  m: ScaleMetrics
+): string {
+  const wrapStyle = "word-break: break-word; overflow-wrap: anywhere; max-width: 100%;";
+
+  if (block.type === "concept") {
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div style="background-color: ${palette.primary}; color: #FFFFFF; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <div style="padding: 11px 14px;">
+          ${
+            block.fr
+              ? `<div dir="ltr" style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.55; color: ${palette.primaryDark}; text-align: left; background-color: ${palette.primarySoft}; border-radius: 7px; padding: 7px 11px; margin-bottom: 8px; ${wrapStyle}">
+                  ${formatText(block.fr)}
+                </div>`
+              : ""
+          }
+          <div dir="rtl" style="font-size: ${m.bodySize}px; font-weight: 600; line-height: 1.75; color: #0F172A; text-align: right; ${wrapStyle}">
+            ${formatText(block.darija || "")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (block.type === "formula") {
+    return `
+      <div style="border: 2px solid ${palette.secondaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: ${palette.secondarySoft}; border-bottom: 1.5px solid ${palette.secondaryBorder};">
+          <tr>
+            <td style="padding: 7px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.secondary}; ${wrapStyle}">
+              ${escapeHtml(block.title || "القاعدة الأساسية")}
+            </td>
+            <td dir="ltr" style="width: 90px; padding: 7px 14px; text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 700; color: ${palette.secondary};">
+              FORMULE
+            </td>
+          </tr>
+        </table>
+        <div style="padding: 11px 14px;">
+          <div dir="ltr" style="font-family: 'IBM Plex Mono', monospace; font-size: ${m.equationSize}px; font-weight: 700; color: #FFFFFF; background-color: ${palette.secondary}; border-radius: 8px; padding: 10px 14px; text-align: center; line-height: 1.45; ${wrapStyle}">
+            ${escapeHtml(block.equation || "")}
+          </div>
+          ${
+            block.note
+              ? `<div dir="rtl" style="font-size: ${m.bodySize - 1}px; font-weight: 700; line-height: 1.65; color: #334155; margin-top: 7px; text-align: right; ${wrapStyle}">
+                  ${formatText(block.note)}
+                </div>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  if (block.type === "steps") {
+    const items = block.items.length > 0 ? block.items : ["الخطوة الأولى"];
+    const rows = items
+      .map(
+        (item, idx) => `
+        <tr style="background-color: ${idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+          <td style="width: 40px; padding: ${m.cellPadY}px 10px ${m.cellPadY}px 4px; vertical-align: top; text-align: center; border-bottom: ${
+            idx === items.length - 1 ? "none" : "1px solid #E2E8F0"
+          };">
+            <div dir="ltr" style="width: 24px; height: 24px; line-height: 24px; margin: 1px auto 0; border-radius: 6px; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; text-align: center;">
+              ${idx + 1}
+            </div>
+          </td>
+          <td style="padding: ${m.cellPadY}px 6px ${m.cellPadY}px 14px; vertical-align: middle; font-size: ${m.bodySize}px; font-weight: 600; line-height: 1.68; color: #0F172A; text-align: right; border-bottom: ${
+            idx === items.length - 1 ? "none" : "1px solid #E2E8F0"
+          }; ${wrapStyle}">
+            ${formatText(item)}
+          </td>
+        </tr>
+      `
+      )
+      .join("");
+
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <div style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 8px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+          ${escapeHtml(block.title || "خطوات الشرح")}
+        </div>
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "table") {
+    const dir = block.dir === "rtl" ? "rtl" : "ltr";
+    const textAlign = dir === "rtl" ? "right" : "left";
+    const colCount = Math.max(1, block.headers.length);
+    const colWidth = `${(100 / colCount).toFixed(2)}%`;
+
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div dir="rtl" style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 8px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <table dir="${dir}" style="width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${m.bodySize - 0.5}px; font-variant-numeric: tabular-nums;">
+          <thead>
+            <tr style="background-color: ${palette.primaryDark}; color: #FFFFFF;">
+              ${block.headers
+                .map(
+                  (h, i) => `
+                  <th style="width: ${colWidth}; padding: ${m.cellPadY + 1}px 10px; font-weight: 800; text-align: ${textAlign}; border-left: ${
+                    dir === "ltr" && i > 0 ? "1px solid rgba(255,255,255,0.22)" : "none"
+                  }; border-right: ${
+                    dir === "rtl" && i > 0 ? "1px solid rgba(255,255,255,0.22)" : "none"
+                  }; ${wrapStyle}">
+                    ${escapeHtml(h)}
+                  </th>`
+                )
+                .join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${block.rows
+              .map((row, rIdx) => {
+                const isLastRow = rIdx === block.rows.length - 1;
+                return `
+                  <tr style="background-color: ${rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+                    ${block.headers
+                      .map((_, cIdx) => {
+                        const cellVal = row[cIdx] ?? "";
+                        const isEmptyFill = cellVal.trim() === "";
+                        return `
+                          <td style="width: ${colWidth}; min-height: 28px; padding: ${
+                          isEmptyFill ? m.cellPadY + 4 : m.cellPadY
+                        }px 10px; color: #0F172A; font-weight: 700; text-align: ${textAlign}; border-top: 1px solid #CBD5E1; border-left: ${
+                          dir === "ltr" && cIdx > 0 ? "1px solid #CBD5E1" : "none"
+                        }; border-right: ${
+                          dir === "rtl" && cIdx > 0 ? "1px solid #CBD5E1" : "none"
+                        }; ${isLastRow ? "" : ""} ${wrapStyle}">
+                            ${isEmptyFill ? "&nbsp;" : formatText(cellVal)}
+                          </td>`;
+                      })
+                      .join("")}
+                  </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "comparison") {
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div style="background-color: #F8FAFC; border-bottom: 1.5px solid #CBD5E1; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: #0F172A; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <thead>
+            <tr>
+              <th style="width: 50%; background-color: ${palette.secondary}; color: #FFFFFF; padding: 8px 12px; font-size: ${m.bodySize}px; font-weight: 900; text-align: right; border-left: 2px solid #FFFFFF; ${wrapStyle}">
+                ${escapeHtml(block.leftTitle)}
+              </th>
+              <th style="width: 50%; background-color: ${palette.primary}; color: #FFFFFF; padding: 8px 12px; font-size: ${m.bodySize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.rightTitle)}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: ${palette.secondarySoft}; border-left: 1.5px solid #CBD5E1; text-align: right;">
+                ${block.leftItems
+                  .map(
+                    (item) =>
+                      `<div style="font-size: ${m.bodySize - 0.5}px; font-weight: 700; line-height: 1.68; color: #0F172A; margin-bottom: 5px; ${wrapStyle}">• ${formatText(
+                        item
+                      )}</div>`
+                  )
+                  .join("")}
+              </td>
+              <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: ${palette.primarySoft}; text-align: right;">
+                ${block.rightItems
+                  .map(
+                    (item) =>
+                      `<div style="font-size: ${m.bodySize - 0.5}px; font-weight: 700; line-height: 1.68; color: #0F172A; margin-bottom: 5px; ${wrapStyle}">• ${formatText(
+                        item
+                      )}</div>`
+                  )
+                  .join("")}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "practice") {
+    const lineCount = Math.max(2, Math.min(14, Number(block.answerSpaceLines) || 5));
+    const spaceHeight = lineCount * m.lineRowHeight;
+    let writingAreaHtml = "";
+
+    if (block.spaceStyle === "lined") {
+      const linesHtml = Array.from({ length: lineCount })
+        .map(
+          () =>
+            `<div style="height: ${m.lineRowHeight}px; border-bottom: 1.5px dashed #94A3B8; width: 100%;"></div>`
+        )
+        .join("");
+      writingAreaHtml = `<div style="padding: 4px 14px 12px;">${linesHtml}</div>`;
+    } else if (block.spaceStyle === "grid") {
+      writingAreaHtml = `
+        <div style="margin: 8px 14px 12px; height: ${spaceHeight}px; border: 1.5px solid #CBD5E1; border-radius: 6px; background-color: #FFFFFF; background-image: linear-gradient(to right, #E2E8F0 1px, transparent 1px), linear-gradient(to bottom, #E2E8F0 1px, transparent 1px); background-size: 22px 22px;"></div>
+      `;
+    } else {
+      writingAreaHtml = `
+        <div style="margin: 8px 14px 12px; height: ${spaceHeight}px; border: 1.5px dashed #94A3B8; border-radius: 6px; background-color: #FFFFFF;"></div>
+      `;
+    }
+
+    return `
+      <div style="border: 2px solid ${palette.primaryDark}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: ${palette.primaryDark}; color: #FFFFFF;">
+          <tr>
+            <td style="padding: 8px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.title || "تطبيق مباشر بالقلم")}
+            </td>
+            <td style="width: 120px; padding: 8px 14px; text-align: left; font-size: 10.5px; font-weight: 800; color: #FDE68A;">
+              مساحة الشرح
+            </td>
+          </tr>
+        </table>
+        <div style="padding: 10px 14px 4px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0;">
+          <div dir="rtl" style="font-size: ${m.bodySize}px; font-weight: 700; line-height: 1.68; color: #0F172A; text-align: right; ${wrapStyle}">
+            ${formatText(block.prompt || "")}
+          </div>
+          ${
+            block.solutionHint
+              ? `<div dir="rtl" style="margin-top: 5px; font-size: ${m.smallSize}px; font-weight: 700; color: ${palette.secondary}; text-align: right; ${wrapStyle}">
+                  تلميح: ${formatText(block.solutionHint)}
+                </div>`
+              : ""
+          }
+        </div>
+        ${writingAreaHtml}
+      </div>
+    `;
+  }
+
+  if (block.type === "callout") {
+    const isTrap = block.kind === "trap";
+    const bg = isTrap ? "#FEF2F2" : palette.accentSoft;
+    const border = isTrap ? "#EF4444" : palette.accent;
+    const badgeBg = isTrap ? "#DC2626" : palette.accent;
+    const textColor = isTrap ? "#7F1D1D" : palette.accentText;
+
+    return `
+      <div style="border: 2px solid ${border}; border-radius: 10px; background-color: ${bg}; padding: 10px 14px; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tr>
+            <td style="width: 34px; vertical-align: top; padding-left: 10px;">
+              <div dir="ltr" style="width: 26px; height: 26px; line-height: 26px; border-radius: 7px; background-color: ${badgeBg}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 900; text-align: center;">
+                ${isTrap ? "!" : "★"}
+              </div>
+            </td>
+            <td style="vertical-align: middle; text-align: right;">
+              <div style="font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${badgeBg}; margin-bottom: 3px; ${wrapStyle}">
+                ${escapeHtml(block.title || (isTrap ? "فخ شائع في الامتحان" : "نصيحة مهمة"))}
+              </div>
+              <div style="font-size: ${m.bodySize}px; font-weight: 700; line-height: 1.68; color: ${textColor}; ${wrapStyle}">
+                ${formatText(block.text || "")}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  // vocab
+  const pairs: { fr: string; ar: string }[][] = [];
+  for (let i = 0; i < block.items.length; i += 2) {
+    pairs.push(block.items.slice(i, i + 2));
+  }
+
+  return `
+    <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+      <div style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+        ${escapeHtml(block.title || "قاموس المصطلحات")}
+      </div>
+      <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <tbody>
+          ${pairs
+            .map((pair, pIdx) => {
+              const isLast = pIdx === pairs.length - 1;
+              const renderCell = (
+                item: { fr: string; ar: string } | undefined,
+                isFirstCol: boolean
+              ) => {
+                const borderStyle = `border-bottom: ${
+                  isLast ? "none" : "1px solid #E2E8F0"
+                }; ${isFirstCol ? "border-left: 1px solid #E2E8F0;" : ""}`;
+                if (!item) {
+                  return `<td style="width: 50%; padding: 8px 12px; ${borderStyle}"></td>`;
+                }
+                return `
+                  <td style="width: 50%; padding: 8px 12px; vertical-align: top; ${borderStyle}">
+                    <div dir="ltr" style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; color: ${palette.primaryDark}; text-align: left; ${wrapStyle}">
+                      ${escapeHtml(item.fr)}
+                    </div>
+                    <div dir="rtl" style="font-size: ${m.bodySize - 0.5}px; font-weight: 700; color: ${palette.secondary}; margin-top: 2px; text-align: right; ${wrapStyle}">
+                      ${escapeHtml(item.ar)}
+                    </div>
+                  </td>
+                `;
+              };
+              return `
+                <tr style="background-color: ${pIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+                  ${renderCell(pair[0], true)}
+                  ${renderCell(pair[1], false)}
+                </tr>
+              `;
+            })
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function buildPageWrapperHtml(
+  pageNumber: number,
+  totalPages: number,
+  headerHtml: string,
+  blocksHtml: string[],
+  footerHtml: string,
+  palette: WorksheetThemePalette,
+  blockGap: number
+): string {
+  return `
+    <div class="a4-sheet" data-page="${pageNumber}" style="width: ${A4_PAGE_WIDTH_PX}px; height: ${A4_PAGE_HEIGHT_PX}px; padding: ${PAGE_OUTER_PADDING_PX}px; background-color: #FFFFFF; box-sizing: border-box; overflow: hidden; page-break-after: ${
+      pageNumber < totalPages ? "always" : "auto"
+    }; break-after: ${pageNumber < totalPages ? "page" : "auto"};">
+      <div style="width: 100%; height: ${INNER_FRAME_HEIGHT_PX}px; border: ${FRAME_BORDER_PX}px solid ${palette.frameBorder}; border-radius: 14px; padding: ${FRAME_INNER_PADDING_PX}px; background-color: #FFFFFF; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;">
+        ${headerHtml}
+        <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: ${blockGap}px; overflow: hidden;">
+          ${blocksHtml.join("\n")}
+        </div>
+        ${footerHtml}
+      </div>
+    </div>
+  `;
+}
+
+export interface BuiltWorksheetResult {
+  pageCount: number;
+  fullDocumentHtml: string;
+  previewPagesHtml: string[];
+  overflowedBlockIds: string[];
+}
+
+export async function generateWorksheetQrDataUrl(url: string): Promise<string> {
+  const cleanUrl = url.trim();
+  if (!cleanUrl) return "";
+  try {
+    return await QRCode.toDataURL(cleanUrl, {
+      width: 180,
+      margin: 1,
+      color: {
+        dark: "#0F172A",
+        light: "#FFFFFF",
+      },
+    });
+  } catch {
+    return "";
+  }
+}
+
+export async function buildPaginatedWorksheet(
+  data: WorksheetData,
+  qrDataUrl?: string
+): Promise<BuiltWorksheetResult> {
+  const palette = WORKSHEET_THEMES[data.theme] ?? WORKSHEET_THEMES.royal_emerald;
+  const metrics = getScaleMetrics(data.fontScale);
+  const resolvedQr =
+    qrDataUrl !== undefined
+      ? qrDataUrl
+      : data.showQr
+      ? await generateWorksheetQrDataUrl(data.qrUrl || "https://gestion-bdarija.app")
+      : "";
+
+  const firstHeaderHtml = renderFirstPageHeaderHtml(data, palette, metrics);
+  const contHeaderHtml = renderContinuationHeaderHtml(data, palette, 2);
+  const sampleFooterFirst = renderFooterHtml(data, palette, "", 1, 2);
+  const sampleFooterLast = renderFooterHtml(data, palette, resolvedQr, 2, 2);
+
+  const blockEntries = data.blocks.map((block) => ({
+    id: block.id,
+    html: renderBlockHtml(block, palette, metrics),
+  }));
+
+  // Measure exact rendered block heights in an isolated offscreen iframe
+  let firstHeaderH = 128;
+  let contHeaderH = 62;
+  let footerH = 44;
+  let lastFooterH = resolvedQr ? 68 : 44;
+  let blockHeights: number[] = blockEntries.map(() => 140);
+
+  if (typeof document !== "undefined" && document.body) {
+    const measureFrame = document.createElement("iframe");
+    measureFrame.setAttribute("aria-hidden", "true");
+    measureFrame.tabIndex = -1;
+    measureFrame.style.position = "fixed";
+    measureFrame.style.left = "-12000px";
+    measureFrame.style.top = "0";
+    measureFrame.style.width = `${A4_PAGE_WIDTH_PX}px`;
+    measureFrame.style.height = "1600px";
+    measureFrame.style.border = "0";
+    measureFrame.style.pointerEvents = "none";
+    document.body.appendChild(measureFrame);
+
+    try {
+      const mDoc = measureFrame.contentDocument || measureFrame.contentWindow?.document;
+      if (mDoc) {
+        const measureDocHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link id="ws-fonts" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #fff; font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif; width: ${INNER_BODY_WIDTH_PX}px; }
+  </style>
+</head>
+<body>
+  <div id="m-h1" style="width:${INNER_BODY_WIDTH_PX}px; overflow:hidden;">${firstHeaderHtml}</div>
+  <div id="m-h2" style="width:${INNER_BODY_WIDTH_PX}px; overflow:hidden;">${contHeaderHtml}</div>
+  <div id="m-f1" style="width:${INNER_BODY_WIDTH_PX}px; overflow:hidden;">${sampleFooterFirst}</div>
+  <div id="m-f2" style="width:${INNER_BODY_WIDTH_PX}px; overflow:hidden;">${sampleFooterLast}</div>
+  <div id="m-blocks" style="width:${INNER_BODY_WIDTH_PX}px;">
+    ${blockEntries
+      .map((entry, idx) => `<div class="m-blk" data-idx="${idx}" style="width:${INNER_BODY_WIDTH_PX}px;">${entry.html}</div>`)
+      .join("\n")}
+  </div>
+</body>
+</html>`;
+        mDoc.open();
+        mDoc.write(measureDocHtml);
+        mDoc.close();
+
+        const fontLink = mDoc.getElementById("ws-fonts") as HTMLLinkElement | null;
+        if (fontLink && !fontLink.sheet) {
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(resolve, 900);
+            fontLink.addEventListener(
+              "load",
+              () => {
+                window.clearTimeout(timer);
+                resolve();
+              },
+              { once: true }
+            );
+            fontLink.addEventListener(
+              "error",
+              () => {
+                window.clearTimeout(timer);
+                resolve();
+              },
+              { once: true }
+            );
+          });
+        }
+        await Promise.race([
+          mDoc.fonts?.ready ?? Promise.resolve(),
+          new Promise((resolve) => setTimeout(resolve, 900)),
+        ]);
+
+        const h1El = mDoc.getElementById("m-h1");
+        const h2El = mDoc.getElementById("m-h2");
+        const f1El = mDoc.getElementById("m-f1");
+        const f2El = mDoc.getElementById("m-f2");
+        if (h1El) firstHeaderH = Math.ceil(h1El.getBoundingClientRect().height);
+        if (h2El) contHeaderH = Math.ceil(h2El.getBoundingClientRect().height);
+        if (f1El) footerH = Math.ceil(f1El.getBoundingClientRect().height);
+        if (f2El) lastFooterH = Math.ceil(f2El.getBoundingClientRect().height);
+
+        const measuredBlocks = Array.from(mDoc.querySelectorAll<HTMLElement>(".m-blk"));
+        blockHeights = measuredBlocks.map((el) => Math.ceil(el.getBoundingClientRect().height));
+      }
+    } finally {
+      if (measureFrame.parentNode) {
+        measureFrame.parentNode.removeChild(measureFrame);
+      }
+    }
+  }
+
+  const usableInnerFrameHeight = INNER_FRAME_HEIGHT_PX - FRAME_INNER_PADDING_PX * 2;
+  const safetyBuffer = 16;
+  const firstPageBodyCapacity = Math.max(
+    240,
+    usableInnerFrameHeight - firstHeaderH - Math.max(footerH, lastFooterH) - safetyBuffer
+  );
+  const nextPageBodyCapacity = Math.max(
+    240,
+    usableInnerFrameHeight - contHeaderH - Math.max(footerH, lastFooterH) - safetyBuffer
+  );
+
+  // Greedy clean pagination across A4 pages
+  const pagesIndices: number[][] = [];
+  const overflowedBlockIds: string[] = [];
+
+  if (blockEntries.length === 0) {
+    pagesIndices.push([]);
+  } else {
+    let currentPage: number[] = [];
+    let currentHeight = 0;
+
+    blockEntries.forEach((entry, idx) => {
+      const h = blockHeights[idx] ?? 120;
+      const capacity = pagesIndices.length === 0 ? firstPageBodyCapacity : nextPageBodyCapacity;
+
+      if (h > capacity) {
+        overflowedBlockIds.push(entry.id);
+      }
+
+      const addedHeight = currentPage.length === 0 ? h : h + metrics.blockGap;
+      if (currentPage.length > 0 && currentHeight + addedHeight > capacity) {
+        pagesIndices.push(currentPage);
+        currentPage = [idx];
+        currentHeight = h;
+      } else {
+        currentPage.push(idx);
+        currentHeight += addedHeight;
+      }
+    });
+
+    if (currentPage.length > 0) {
+      pagesIndices.push(currentPage);
+    }
+  }
+
+  const totalPages = pagesIndices.length;
+  const previewPagesHtml = pagesIndices.map((indices, pageIdx) => {
+    const pageNumber = pageIdx + 1;
+    const headerHtml =
+      pageNumber === 1
+        ? firstHeaderHtml
+        : renderContinuationHeaderHtml(data, palette, pageNumber);
+    const footerHtml = renderFooterHtml(data, palette, resolvedQr, pageNumber, totalPages);
+    const blocksOnPage = indices.map((i) => blockEntries[i].html);
+    return buildPageWrapperHtml(
+      pageNumber,
+      totalPages,
+      headerHtml,
+      blocksOnPage,
+      footerHtml,
+      palette,
+      metrics.blockGap
+    );
+  });
+
+  const fullDocumentHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(data.title || "ورقة عمل Gestion Bdarija")}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link id="ws-print-fonts" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #FFFFFF;
+      color: #0F172A;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+    }
+    .a4-sheet {
+      margin: 0 auto;
+    }
+    @media print {
+      html, body {
+        width: 210mm;
+        background: #FFFFFF;
+      }
+      .a4-sheet {
+        width: 210mm !important;
+        height: 297mm !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  ${previewPagesHtml.join("\n")}
+</body>
+</html>`;
+
+  return {
+    pageCount: totalPages,
+    fullDocumentHtml,
+    previewPagesHtml,
+    overflowedBlockIds,
+  };
+}
+
+export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
+  const built = await buildPaginatedWorksheet(data);
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.tabIndex = -1;
+  iframe.style.position = "fixed";
+  iframe.style.left = "-12000px";
+  iframe.style.top = "0";
+  iframe.style.width = `${A4_PAGE_WIDTH_PX}px`;
+  iframe.style.height = `${A4_PAGE_HEIGHT_PX * Math.max(1, built.pageCount) + 100}px`;
+  iframe.style.border = "0";
+  iframe.style.pointerEvents = "none";
+  document.body.appendChild(iframe);
+
+  try {
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!iframeDoc) {
+      throw new Error("تعذر تهيئة إطار تصدير PDF");
+    }
+
+    iframeDoc.open();
+    iframeDoc.write(built.fullDocumentHtml);
+    iframeDoc.close();
+
+    const fontLink = iframeDoc.getElementById("ws-print-fonts") as HTMLLinkElement | null;
+    if (fontLink && !fontLink.sheet) {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 1400);
+        fontLink.addEventListener(
+          "load",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+        fontLink.addEventListener(
+          "error",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+      });
+    }
+
+    await Promise.race([
+      iframeDoc.fonts?.ready ?? Promise.resolve(),
+      new Promise((resolve) => setTimeout(resolve, 1400)),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+
+    const sheets = Array.from(iframeDoc.querySelectorAll<HTMLElement>(".a4-sheet"));
+    const pdf = new jsPDF("p", "mm", "a4");
+    const pageWidthMm = pdf.internal.pageSize.getWidth(); // 210
+    const pageHeightMm = pdf.internal.pageSize.getHeight(); // 297
+
+    for (let i = 0; i < sheets.length; i += 1) {
+      if (i > 0) pdf.addPage();
+      const sheetEl = sheets[i];
+      const canvas = await html2canvas(sheetEl, {
+        scale: 2.5,
+        backgroundColor: "#FFFFFF",
+        useCORS: true,
+        logging: false,
+        scrollX: 0,
+        scrollY: 0,
+        width: A4_PAGE_WIDTH_PX,
+        height: A4_PAGE_HEIGHT_PX,
+        windowWidth: A4_PAGE_WIDTH_PX,
+      });
+      const imgData = canvas.toDataURL("image/png");
+      pdf.addImage(imgData, "PNG", 0, 0, pageWidthMm, pageHeightMm);
+    }
+
+    const safeCode = (data.moduleCode || "SHEET").replace(/[^\w-]/g, "");
+    const safeTitle =
+      data.title
+        .replace(/[^\w\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "-") || "video-worksheet";
+    pdf.save(`Gestion-Bdarija-${safeCode}-${safeTitle}.pdf`);
+  } finally {
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
+    }
+  }
+}
+
+export async function printWorksheetDirectly(data: WorksheetData): Promise<void> {
+  const built = await buildPaginatedWorksheet(data);
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.tabIndex = -1;
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    }, 1000);
+  };
+
+  try {
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    const iframeWin = iframe.contentWindow;
+    if (!iframeDoc || !iframeWin) {
+      cleanup();
+      return;
+    }
+
+    iframeDoc.open();
+    iframeDoc.write(built.fullDocumentHtml);
+    iframeDoc.close();
+
+    const fontLink = iframeDoc.getElementById("ws-print-fonts") as HTMLLinkElement | null;
+    if (fontLink && !fontLink.sheet) {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(resolve, 1300);
+        fontLink.addEventListener(
+          "load",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+        fontLink.addEventListener(
+          "error",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true }
+        );
+      });
+    }
+
+    await Promise.race([
+      iframeDoc.fonts?.ready ?? Promise.resolve(),
+      new Promise((resolve) => setTimeout(resolve, 1300)),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 160));
+
+    iframeWin.focus();
+    iframeWin.onafterprint = cleanup;
+    iframeWin.print();
+    window.setTimeout(cleanup, 15000);
+  } catch {
+    cleanup();
+  }
+}
+
+export function serializeWorksheetForJson(data: WorksheetData): string {
+  return JSON.stringify(
+    {
+      theme: data.theme,
+      fontScale: data.fontScale,
+      moduleCode: data.moduleCode,
+      moduleName: data.moduleName,
+      moduleNameAr: data.moduleNameAr,
+      title: data.title,
+      subtitle: data.subtitle,
+      tag: data.tag,
+      showQr: data.showQr,
+      qrUrl: data.qrUrl,
+      footerNote: data.footerNote,
+      blocks: data.blocks.map(({ id: _id, ...rest }) => rest),
+    },
+    null,
+    2
+  );
+}
+
+const VALID_THEMES: WorksheetThemeId[] = [
+  "royal_emerald",
+  "cobalt_gold",
+  "emerald_sky",
+  "crimson_navy",
+];
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string").map((v) => v.trim());
+}
+
+export function parseWorksheetJson(raw: string, fallback: WorksheetData): WorksheetData {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `خطأ في صيغة JSON: ${err instanceof Error ? err.message : "تأكد من الفواصل وعلامات التنصيص"}`
+    );
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("يجب أن يكون كود JSON عبارة عن كائن { ... }.");
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const rawTheme = asString(obj.theme, fallback.theme) as WorksheetThemeId;
+  const theme = VALID_THEMES.includes(rawTheme) ? rawTheme : fallback.theme;
+  const fontScale: WorksheetFontScale =
+    obj.fontScale === "balanced" ? "balanced" : "video_large";
+
+  const moduleCode = asString(obj.moduleCode, fallback.moduleCode).trim().toUpperCase() || "M104";
+  const matchedMod = MODULES_CATALOG.find(
+    (m) => m.code.toUpperCase() === moduleCode
+  );
+
+  const moduleName = asString(obj.moduleName, matchedMod?.name ?? fallback.moduleName).trim();
+  const moduleNameAr = asString(
+    obj.moduleNameAr,
+    matchedMod?.name_ar ?? fallback.moduleNameAr
+  ).trim();
+
+  const title = asString(obj.title, fallback.title).trim();
+  if (!title) {
+    throw new Error('حقل "title" مطلوب باش يبان العنوان الفوق.');
+  }
+
+  if (!Array.isArray(obj.blocks) || obj.blocks.length === 0) {
+    throw new Error('حقل "blocks" خاصو يكون لائحة فيها بلوك واحد على الأقل.');
+  }
+
+  const blocks: WorksheetBlock[] = obj.blocks.map((rawBlk, idx) => {
+    if (!rawBlk || typeof rawBlk !== "object") {
+      throw new Error(`البلوك رقم ${idx + 1} خاصو يكون كائن JSON صحيح.`);
+    }
+    const b = rawBlk as Record<string, unknown>;
+    const id = asString(b.id) || createWorksheetBlockId();
+    const type = asString(b.type);
+
+    switch (type) {
+      case "concept":
+        return {
+          id,
+          type: "concept",
+          title: asString(b.title),
+          fr: asString(b.fr),
+          darija: asString(b.darija),
+        };
+      case "formula":
+        return {
+          id,
+          type: "formula",
+          title: asString(b.title, "القاعدة"),
+          equation: asString(b.equation, "A = B"),
+          note: asString(b.note),
+        };
+      case "steps":
+        return {
+          id,
+          type: "steps",
+          title: asString(b.title, "خطوات الشرح"),
+          items: asStringArray(b.items),
+        };
+      case "table": {
+        const headers = asStringArray(b.headers);
+        const safeHeaders = headers.length > 0 ? headers : ["العنصر", "القيمة"];
+        const rows = Array.isArray(b.rows)
+          ? b.rows.map((r) =>
+              Array.isArray(r) ? r.map((c) => (c == null ? "" : String(c))) : []
+            )
+          : [["", ""]];
+        return {
+          id,
+          type: "table",
+          title: asString(b.title),
+          headers: safeHeaders,
+          rows: rows.length > 0 ? rows : [safeHeaders.map(() => "")],
+          dir: b.dir === "rtl" ? "rtl" : "ltr",
+        };
+      }
+      case "comparison":
+        return {
+          id,
+          type: "comparison",
+          title: asString(b.title),
+          leftTitle: asString(b.leftTitle, "الجهة 1"),
+          leftItems: asStringArray(b.leftItems),
+          rightTitle: asString(b.rightTitle, "الجهة 2"),
+          rightItems: asStringArray(b.rightItems),
+        };
+      case "practice":
+        return {
+          id,
+          type: "practice",
+          title: asString(b.title, "تطبيق مباشر"),
+          prompt: asString(b.prompt),
+          answerSpaceLines:
+            typeof b.answerSpaceLines === "number" && Number.isFinite(b.answerSpaceLines)
+              ? Math.max(2, Math.min(14, Math.round(b.answerSpaceLines)))
+              : 5,
+          spaceStyle:
+            b.spaceStyle === "grid" || b.spaceStyle === "blank" ? b.spaceStyle : "lined",
+          solutionHint: asString(b.solutionHint),
+        };
+      case "callout":
+        return {
+          id,
+          type: "callout",
+          kind: b.kind === "trap" ? "trap" : "tip",
+          title: asString(b.title, b.kind === "trap" ? "فخ الامتحان" : "نصيحة مهمة"),
+          text: asString(b.text),
+        };
+      case "vocab": {
+        const items = Array.isArray(b.items)
+          ? b.items
+              .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === "object"))
+              .map((v) => ({
+                fr: asString(v.fr),
+                ar: asString(v.ar),
+              }))
+              .filter((v) => v.fr || v.ar)
+          : [];
+        return {
+          id,
+          type: "vocab",
+          title: asString(b.title, "مصطلحات أساسية"),
+          items,
+        };
+      }
+      default:
+        throw new Error(
+          `نوع البلوك "${type || "فارغ"}" فـ البلوك رقم ${
+            idx + 1
+          } غير معروف. الأنواع المسموحة: concept, formula, steps, table, comparison, practice, callout, vocab.`
+        );
+    }
+  });
+
+  return {
+    theme,
+    fontScale,
+    moduleCode,
+    moduleName,
+    moduleNameAr,
+    title,
+    subtitle: asString(obj.subtitle),
+    tag: asString(obj.tag),
+    showQr: typeof obj.showQr === "boolean" ? obj.showQr : fallback.showQr,
+    qrUrl: asString(obj.qrUrl, `https://gestion-bdarija.app/module/${moduleCode}`),
+    footerNote: asString(obj.footerNote, fallback.footerNote),
+    blocks,
+  };
+}
+
+export function lessonToWorksheet(lesson: LessonData): WorksheetData {
+  const modCode = (lesson.module || "M104").trim().toUpperCase();
+  const mod = MODULES_CATALOG.find((m) => m.code.toUpperCase() === modCode);
+  const blocks: WorksheetBlock[] = [];
+
+  lesson.nodes.forEach((node) => {
+    if (node.type !== "concept") return;
+    node.messages.forEach((m) => {
+      if (m.fr || m.darija) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "concept",
+          title: "",
+          fr: m.fr || "",
+          darija: m.darija || "",
+        });
+      }
+      if (m.formula) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "formula",
+          title: m.formula.title,
+          equation: m.formula.equation,
+          note: m.formula.note_darija || "",
+        });
+      }
+      if (m.comparison) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "comparison",
+          title: "مقارنة سريعة",
+          leftTitle: m.comparison.leftTitle,
+          leftItems: m.comparison.leftItems,
+          rightTitle: m.comparison.rightTitle,
+          rightItems: m.comparison.rightItems,
+        });
+      }
+      if (m.steps) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "steps",
+          title: m.steps.title,
+          items: m.steps.items,
+        });
+      }
+      if (m.table) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "table",
+          title: m.table.title || "جدول تطبيقي",
+          headers: m.table.headers,
+          rows: m.table.rows,
+          dir: "ltr",
+        });
+      }
+      if (m.example) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "practice",
+          title: m.example.title,
+          prompt: m.example.scenario,
+          answerSpaceLines: 4,
+          spaceStyle: "lined",
+          solutionHint: m.example.solution || "",
+        });
+      }
+      if (m.vocab && m.vocab.length > 0) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "vocab",
+          title: "مصطلحات الدرس",
+          items: m.vocab.map((v) => ({ fr: v.fr, ar: v.ar })),
+        });
+      }
+      if (m.important) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "callout",
+          kind: "tip",
+          title: "نقطة مهمة للامتحان",
+          text: m.important,
+        });
+      }
+      if (m.trap) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "callout",
+          kind: "trap",
+          title: "فخ الامتحان",
+          text: m.trap,
+        });
+      }
+    });
+  });
+
+  if (blocks.length === 0) {
+    blocks.push({
+      id: createWorksheetBlockId(),
+      type: "concept",
+      title: "مقدمة الدرس",
+      darija: lesson.subtitle_darija || "ملخص الشرح بالدارجة",
+    });
+  }
+
+  return {
+    theme: "royal_emerald",
+    fontScale: "video_large",
+    moduleCode: modCode,
+    moduleName: mod?.name || modCode,
+    moduleNameAr: mod?.name_ar || "",
+    title: lesson.title,
+    subtitle: lesson.subtitle_darija || "",
+    tag: "ورقة شرح الفيديو",
+    showQr: true,
+    qrUrl: `https://gestion-bdarija.app/module/${modCode}`,
+    footerNote: "@gestionbdarija · الشرح الكامل على المنصة",
+    blocks,
+  };
+}
