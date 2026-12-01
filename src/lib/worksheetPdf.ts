@@ -7,9 +7,13 @@ export type WorksheetThemeId =
   | "royal_emerald"
   | "cobalt_gold"
   | "emerald_sky"
-  | "crimson_navy";
+  | "crimson_navy"
+  | "cyber_blueprint"
+  | "obsidian_gold";
 
 export type WorksheetFontScale = "video_large" | "balanced";
+
+export type WorksheetFrameStyle = "blueprint_2080" | "classic" | "minimal_focus";
 
 export type WorksheetBlock =
   | {
@@ -116,16 +120,91 @@ export type WorksheetBlock =
       options: string[];
       correctIndex?: number | null;
       revealNote?: string;
+    }
+  | {
+      id: string;
+      type: "xray_anatomy";
+      title: string;
+      expression: string;
+      expressionDir?: "ltr" | "rtl";
+      tokens: {
+        token: string;
+        role: string;
+        meaning: string;
+        color?: "primary" | "secondary" | "accent" | "neutral";
+      }[];
+      takeaway?: string;
+    }
+  | {
+      id: string;
+      type: "mind_tree";
+      title?: string;
+      rootTitle: string;
+      rootSubtitle?: string;
+      branches: {
+        title: string;
+        badge?: string;
+        items: string[];
+      }[];
+    }
+  | {
+      id: string;
+      type: "journal_entry";
+      title?: string;
+      dateLabel: string;
+      lines: {
+        side: "D" | "C";
+        accountCode: string;
+        accountName: string;
+        debitAmount?: string;
+        creditAmount?: string;
+      }[];
+      libelle: string;
+    }
+  | {
+      id: string;
+      type: "bilan_map";
+      title: string;
+      leftHeader: string;
+      rightHeader: string;
+      leftRows: { codeTag?: string; label: string; amount: string }[];
+      rightRows: { codeTag?: string; label: string; amount: string }[];
+      balanceCheckNote?: string;
+    }
+  | {
+      id: string;
+      type: "mistake_xray";
+      title?: string;
+      trapLabel?: string;
+      wrongWay: string;
+      whyWrong: string;
+      rightWay: string;
+      whyRight: string;
+    }
+  | {
+      id: string;
+      type: "cheat_matrix";
+      title: string;
+      conditionHeader?: string;
+      actionHeader?: string;
+      codeHeader?: string;
+      rows: {
+        condition: string;
+        action: string;
+        codeOrRule: string;
+      }[];
     };
 
 export interface WorksheetData {
   theme: WorksheetThemeId;
+  frameStyle: WorksheetFrameStyle;
   fontScale: WorksheetFontScale;
   moduleCode: string;
   moduleName: string;
   moduleNameAr: string;
   title: string;
   subtitle: string;
+  roadmapText?: string;
   tag: string;
   showQr: boolean;
   qrUrl: string;
@@ -225,6 +304,42 @@ export const WORKSHEET_THEMES: Record<WorksheetThemeId, WorksheetThemePalette> =
     logoGradientStart: "#DC2626",
     logoGradientEnd: "#1E3A8A",
   },
+  cyber_blueprint: {
+    id: "cyber_blueprint",
+    label: "سايبر أزرق مستقبلي (2080 Blueprint)",
+    frameBorder: "#0284C7",
+    primary: "#0284C7",
+    primaryDark: "#0C4A6E",
+    primarySoft: "#F0F9FF",
+    primaryBorder: "#7DD3FC",
+    secondary: "#0D9488",
+    secondarySoft: "#F0FDFA",
+    secondaryBorder: "#5EEAD4",
+    accent: "#4F46E5",
+    accentSoft: "#EEF2FF",
+    accentBorder: "#A5B4FC",
+    accentText: "#3730A3",
+    logoGradientStart: "#0284C7",
+    logoGradientEnd: "#0D9488",
+  },
+  obsidian_gold: {
+    id: "obsidian_gold",
+    label: "أوبسيديان كربوني وذهبي (2080 Studio)",
+    frameBorder: "#111827",
+    primary: "#1F2937",
+    primaryDark: "#09090B",
+    primarySoft: "#F8FAFC",
+    primaryBorder: "#94A3B8",
+    secondary: "#D97706",
+    secondarySoft: "#FFFBEB",
+    secondaryBorder: "#FBBF24",
+    accent: "#059669",
+    accentSoft: "#ECFDF5",
+    accentBorder: "#6EE7B7",
+    accentText: "#065F46",
+    logoGradientStart: "#111827",
+    logoGradientEnd: "#D97706",
+  },
 };
 
 export interface WorksheetPreset {
@@ -239,12 +354,14 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
     label: "شرح درس البيلان (تشبيه + خطاطة + تطبيق)",
     data: {
       theme: "royal_emerald",
+      frameStyle: "classic",
       fontScale: "video_large",
       moduleCode: "M104",
       moduleName: "Comptabilité générale 1",
       moduleNameAr: "المحاسبة العامة 1",
       title: "Le Bilan Comptable — الحصيلة المحاسبية",
       subtitle: "الفهم المبسط للأصول والخصوم والتوازن المحاسبي من الصفر",
+      roadmapText: "1. التشبيه الواقعي ← 2. خطاطة البيلان ← 3. الفرق بين الجهتين ← 4. تطبيق بالقلم",
       tag: "ورقة شرح الفيديو #01",
       showQr: true,
       qrUrl: "https://gestion-bdarija.app/module/M104",
@@ -311,12 +428,14 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
     label: "محاسبة: حساب T + سلسلة الفاتورة",
     data: {
       theme: "cobalt_gold",
+      frameStyle: "classic",
       fontScale: "video_large",
       moduleCode: "M104",
       moduleName: "Comptabilité générale 1",
       moduleNameAr: "المحاسبة العامة 1",
       title: "La Facture & Le Compte en T — الفاتورة وحساب البنك",
       subtitle: "كيفاش نحسبو الصافي التجاري ونسجلوه فـ حساب T بلا غلط",
+      roadmapText: "1. سلسلة الفاتورة ← 2. تسجيل حساب T ← 3. قاعدة الترتيب",
       tag: "تطبيق عملي #02",
       showQr: false,
       qrUrl: "https://gestion-bdarija.app/module/M104",
@@ -367,12 +486,14 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
     label: "فيديو سريع / Reels (سؤال خطاف + خطاطة)",
     data: {
       theme: "crimson_navy",
+      frameStyle: "classic",
       fontScale: "video_large",
       moduleCode: "M106",
       moduleName: "Marketing",
       moduleNameAr: "التسويق",
       title: "المزيج التسويقي 4P فـ 60 ثانية",
       subtitle: "اختبر راسك قبل ما نشرحو القاعدة بالدارجة",
+      roadmapText: "1. سؤال 3 ثواني ← 2. خطاطة 4P ← 3. مصطلحات الامتحان",
       tag: "كبسولة فيديو سريع",
       showQr: true,
       qrUrl: "https://gestion-bdarija.app/module/M106",
@@ -413,6 +534,192 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
             { fr: "Positionnement", ar: "التموقع فذهن المستهلك" },
             { fr: "Part de marché", ar: "الحصة من السوق" },
             { fr: "Fidélisation", ar: "الحفاظ على وفاء الزبناء" },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "bilan_2080_xray",
+    label: "2080: تشريح القيد + خريطة الميزانية + كاشف الفخ",
+    data: {
+      theme: "cyber_blueprint",
+      frameStyle: "blueprint_2080",
+      fontScale: "balanced",
+      moduleCode: "M104",
+      moduleName: "Comptabilité générale 1",
+      moduleNameAr: "المحاسبة العامة 1",
+      title: "تشريح القيد اليومي وخريطة الميزانية (2080)",
+      subtitle: "كيفاش تفكك أي عملية شراء وتدوزها من اليومية للبيلان بلا شك",
+      roadmapText: "1. تشريح العملية بالأشعة ← 2. القيد اليومي ← 3. خريطة البيلان ← 4. كاشف الفخ",
+      tag: "نظام 2080 البصري",
+      showQr: true,
+      qrUrl: "https://gestion-bdarija.app/module/M104",
+      footerNote: "@gestionbdarija · سلسلة الفهم الكامل بلا حفظ",
+      blocks: [
+        {
+          id: "blk-2080-1",
+          type: "xray_anatomy",
+          title: "تشريح العملية بالأشعة (X-Ray)",
+          expression: "Achat d'un PC 12 000 DH HT (TVA 20%) par Chèque",
+          expressionDir: "ltr",
+          tokens: [
+            {
+              token: "PC = Matériel Info (2355)",
+              role: "الأصل الثابت (Cl.2)",
+              meaning: "ممتلكات غاتبقى أكثر من عام → كتسجل بالثمن HT",
+              color: "primary",
+            },
+            {
+              token: "TVA 20% = 2 400 DH",
+              role: "ضريبة مسترجعة (34551)",
+              meaning: "حيت شريتي Immobilisation، الدولة كترجعها ليك",
+              color: "accent",
+            },
+            {
+              token: "Chèque = Banque (5141)",
+              role: "وسيلة الأداء (Crédit)",
+              meaning: "الفلوس خرجات TTC من البنك (14 400 DH)",
+              color: "secondary",
+            },
+          ],
+          takeaway: "القاعدة الذهبية: الكريدي ديال البنك ديما كياخد المجموع TTC (الأصل + الضريبة).",
+        },
+        {
+          id: "blk-2080-2",
+          type: "journal_entry",
+          title: "التسجيل فـ اليومية (Livre-Journal Marocain)",
+          dateLabel: "15/03/2026",
+          lines: [
+            {
+              side: "D",
+              accountCode: "2355",
+              accountName: "Matériel informatique",
+              debitAmount: "12 000,00",
+            },
+            {
+              side: "D",
+              accountCode: "34551",
+              accountName: "État TVA récupérable sur immob.",
+              debitAmount: "2 400,00",
+            },
+            {
+              side: "C",
+              accountCode: "5141",
+              accountName: "Banques",
+              creditAmount: "",
+            },
+          ],
+          libelle: "Facture n°402 — Acquisition PC réglée par chèque bancaire",
+        },
+        {
+          id: "blk-2080-3",
+          type: "bilan_map",
+          title: "خريطة التوازن فـ البيلان (ACTIF vs PASSIF)",
+          leftHeader: "ACTIF (الاستعمالات / الممتلكات)",
+          rightHeader: "PASSIF (المصادر / التمويل)",
+          leftRows: [
+            { codeTag: "Cl.2", label: "Actif Immobilisé (Matériel, Local)", amount: "180 000 DH" },
+            { codeTag: "Cl.3", label: "Actif Circulant (Stocks, Clients)", amount: "65 000 DH" },
+            { codeTag: "Cl.5", label: "Trésorerie - Actif (Banque, Caisse)", amount: "" },
+          ],
+          rightRows: [
+            { codeTag: "Cl.1", label: "Financement Permanent (Capital + Emprunt)", amount: "220 000 DH" },
+            { codeTag: "Cl.4", label: "Passif Circulant (Fournisseurs, État)", amount: "55 000 DH" },
+            { codeTag: "55", label: "Trésorerie - Passif (Crédits trésorerie)", amount: "0 DH" },
+          ],
+          balanceCheckNote: "شرط التوازن: Σ ACTIF (............ DH) = Σ PASSIF (275 000 DH)",
+        },
+        {
+          id: "blk-2080-4",
+          type: "mistake_xray",
+          title: "كاشف الخطأ القاتل فـ الامتحان",
+          trapLabel: "TVA على Immobilisation",
+          wrongWay: "تحسب TVA فـ حساب 34552 (Charges) ولا تنسى ما تجمعهاش مع HT فـ البنك.",
+          whyWrong: "الحاسوب ماشي سلعة كتتباع، راه أصل ثابت (Cl.2) خاصو حساب 34551 ديال Immobilisations.",
+          rightWay: "استعمل 34551 للـ Immobilisations وخلّص البنك بالمجموع TTC.",
+          whyRight: "الأصل كيدخل فـ البيلان بالثمن HT والبنك كيخرج منو المبلغ كامل TTC باش يتوازن القيد.",
+        },
+      ],
+    },
+  },
+  {
+    id: "tva_2080_matrix",
+    label: "2080: خريطة ذهنية + مصفوفة القرار السريع (TVA)",
+    data: {
+      theme: "obsidian_gold",
+      frameStyle: "blueprint_2080",
+      fontScale: "balanced",
+      moduleCode: "M204",
+      moduleName: "Fiscalité de l'entreprise",
+      moduleNameAr: "جباية المقاولة",
+      title: "خريطة TVA ومصفوفة القرار السريع",
+      subtitle: "كيفاش تحدد نوع الضريبة والحساب المناسب فـ أقل من 5 ثواني",
+      roadmapText: "1. الخريطة الذهنية ← 2. مصفوفة القرار ← 3. سلسلة الحساب ← 4. كاشف الفخ",
+      tag: "خريطة ذهنية 2080",
+      showQr: true,
+      qrUrl: "https://gestion-bdarija.app/module/M204",
+      footerNote: "@gestionbdarija · الجباية بأسلوب بصري مبسط",
+      blocks: [
+        {
+          id: "blk-tva-1",
+          type: "mind_tree",
+          title: "الخريطة الذهنية للـ TVA المغربية",
+          rootTitle: "TVA (الضريبة على القيمة المضافة)",
+          rootSubtitle: "الشركة غير وسيط: كتجمعها من الزبون وكتنقص منها اللي خلصات",
+          branches: [
+            {
+              title: "TVA Facturée (4455)",
+              badge: "فـ المبيعات (+)",
+              items: ["كتجمعها الشركة من الكليان", "كتسجل فـ Crédit (دين للدولة)"],
+            },
+            {
+              title: "TVA Récupérable (3455)",
+              badge: "فـ المشتريات (-)",
+              items: ["34551 على Immobilisations", "34552 على Charges والسلعة"],
+            },
+            {
+              title: "TVA Due (4456)",
+              badge: "الصافي للدولة",
+              items: ["Facturée - Récupérable", "إيلا سالبة = Crédit de TVA (3456)"],
+            },
+          ],
+        },
+        {
+          id: "blk-tva-2",
+          type: "cheat_matrix",
+          title: "مصفوفة القرار السريع (IF → THEN)",
+          conditionHeader: "إلى لقيتي فـ التمرين",
+          actionHeader: "دير هاد الخطوة مباشرة",
+          codeHeader: "رقم الحساب / القاعدة",
+          rows: [
+            {
+              condition: "شراء سيارة سياحية (Voiture de tourisme)",
+              action: "الضريبة غير مسترجعة (TVA Non Récupérable)",
+              codeOrRule: "تسجل بـ TTC فـ 2340",
+            },
+            {
+              condition: "أداء نقدي (Espèces) أكثر من 5.000 DH TTC في اليوم",
+              action: "استرجاع TVA محدود فـ سقف 5.000 DH فقط",
+              codeOrRule: "سقف القانون الجبائي",
+            },
+            {
+              condition: "TVA Récupérable أكبر من TVA Facturée",
+              action: "الشركة ما كتخلص والو، كيبقى ليها رصيد للشهر الجاي",
+              codeOrRule: "Crédit TVA (3456)",
+            },
+          ],
+        },
+        {
+          id: "blk-tva-3",
+          type: "calc_cascade",
+          title: "سلسلة حساب تصريح TVA (الشهر الحالي)",
+          rows: [
+            { label: "TVA Facturée sur Ventes (20%)", operator: "+", value: "48 000 DH" },
+            { label: "TVA Récupérable sur Immobilisations", operator: "-", value: "" },
+            { label: "TVA Récupérable sur Charges", operator: "-", value: "14 000 DH" },
+            { label: "Crédit de TVA du mois précédent", operator: "-", value: "2 000 DH" },
+            { label: "TVA Due à payer à l'État", operator: "=", value: "", isHighlight: true },
           ],
         },
       ],
@@ -514,8 +821,31 @@ function renderFirstPageHeaderHtml(
   m: ScaleMetrics
 ): string {
   const titleDir = isLatinText(data.title) ? "ltr" : "rtl";
+  const is2080 = data.frameStyle === "blueprint_2080";
+  const roadmap = (data.roadmapText || "").trim();
+
   return `
-    <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 12px; background-color: ${palette.primarySoft}; padding: 14px 16px; margin-bottom: ${m.blockGap}px; overflow: hidden;">
+    <div style="border: 2px solid ${
+      is2080 ? palette.primaryDark : palette.primaryBorder
+    }; border-radius: 12px; background-color: ${
+    is2080 ? "#FFFFFF" : palette.primarySoft
+  }; padding: 13px 15px; margin-bottom: ${m.blockGap}px; overflow: hidden;">
+      ${
+        is2080
+          ? `<div style="background-color: ${palette.primaryDark}; color: #FFFFFF; margin: -13px -15px 11px -15px; padding: 5px 14px;">
+              <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td dir="ltr" style="text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; font-weight: 700; color: #E2E8F0; letter-spacing: 0.6px;">
+                    GESTION BDARIJA · WORKSHEET 2080 · ${escapeHtml(data.moduleCode || "M104")}
+                  </td>
+                  <td style="text-align: right; font-size: 10px; font-weight: 800; color: #FDE68A;">
+                    ورقة الفهم البصري المباشر
+                  </td>
+                </tr>
+              </table>
+            </div>`
+          : ""
+      }
       <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
         <tr>
           <td style="width: 78px; vertical-align: middle; padding-left: 14px;">
@@ -552,7 +882,9 @@ function renderFirstPageHeaderHtml(
           ${
             data.tag.trim()
               ? `<td style="width: 128px; vertical-align: top; text-align: left;">
-                  <div style="display: inline-block; background-color: #FFFFFF; border: 2px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 900; text-align: center; line-height: 1.4; word-break: break-word;">
+                  <div style="display: inline-block; background-color: ${
+                    is2080 ? palette.secondarySoft : "#FFFFFF"
+                  }; border: 2px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 900; text-align: center; line-height: 1.4; word-break: break-word;">
                     ${escapeHtml(data.tag)}
                   </div>
                   ${
@@ -567,6 +899,13 @@ function renderFirstPageHeaderHtml(
           }
         </tr>
       </table>
+      ${
+        roadmap
+          ? `<div dir="rtl" style="margin-top: 10px; border-radius: 8px; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; padding: 6px 11px; font-size: ${m.smallSize}px; font-weight: 800; color: ${palette.primaryDark}; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
+              <span style="color: ${palette.secondary}; font-weight: 900; margin-left: 6px;">مسار الشرح:</span>${escapeHtml(roadmap)}
+            </div>`
+          : ""
+      }
     </div>
   `;
 }
@@ -576,8 +915,13 @@ function renderContinuationHeaderHtml(
   palette: WorksheetThemePalette,
   pageNumber: number
 ): string {
+  const is2080 = data.frameStyle === "blueprint_2080";
   return `
-    <div style="border: 1.5px solid ${palette.primaryBorder}; border-radius: 10px; background-color: ${palette.primarySoft}; padding: 9px 14px; margin-bottom: 11px; overflow: hidden;">
+    <div style="border: 1.5px solid ${
+      is2080 ? palette.primaryDark : palette.primaryBorder
+    }; border-radius: 10px; background-color: ${
+    is2080 ? "#FFFFFF" : palette.primarySoft
+  }; padding: 9px 14px; margin-bottom: 11px; overflow: hidden;">
       <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
         <tr>
           <td style="width: 42px; vertical-align: middle; padding-left: 10px;">
@@ -1286,6 +1630,447 @@ function renderBlockHtml(
     `;
   }
 
+  if (block.type === "xray_anatomy") {
+    const tokens = block.tokens.length > 0 ? block.tokens : [];
+    const expDir = block.expressionDir === "rtl" ? "rtl" : "ltr";
+    const tokenRows: typeof tokens[] = [];
+    const colsPerRow = tokens.length === 2 ? 2 : tokens.length <= 4 && tokens.length % 2 === 0 ? 2 : 3;
+    for (let i = 0; i < tokens.length; i += colsPerRow) {
+      tokenRows.push(tokens.slice(i, i + colsPerRow));
+    }
+
+    const resolveTokenColors = (c?: "primary" | "secondary" | "accent" | "neutral") => {
+      if (c === "secondary") {
+        return {
+          border: palette.secondaryBorder,
+          topBar: palette.secondary,
+          bg: palette.secondarySoft,
+          text: palette.secondary,
+        };
+      }
+      if (c === "accent") {
+        return {
+          border: palette.accentBorder,
+          topBar: palette.accent,
+          bg: palette.accentSoft,
+          text: palette.accentText,
+        };
+      }
+      if (c === "neutral") {
+        return {
+          border: "#CBD5E1",
+          topBar: "#334155",
+          bg: "#F8FAFC",
+          text: "#1E293B",
+        };
+      }
+      return {
+        border: palette.primaryBorder,
+        topBar: palette.primary,
+        bg: palette.primarySoft,
+        text: palette.primaryDark,
+      };
+    };
+
+    return `
+      <div style="border: 2px solid ${palette.primaryDark}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: ${palette.primaryDark}; color: #FFFFFF;">
+          <tr>
+            <td style="padding: 7px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.title || "تشريح بالأشعة (X-Ray)")}
+            </td>
+            <td dir="ltr" style="width: 118px; padding: 7px 14px; text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 700; color: #7DD3FC;">
+              X-RAY ANATOMY
+            </td>
+          </tr>
+        </table>
+        <div style="padding: 10px 12px;">
+          <div dir="${expDir}" style="background-color: #0F172A; color: #FFFFFF; border-radius: 8px; padding: 9px 14px; text-align: center; font-family: ${
+            expDir === "ltr" ? "'IBM Plex Mono', 'Cairo', monospace" : "'Cairo', sans-serif"
+          }; font-size: ${m.equationSize - 0.5}px; font-weight: 800; line-height: 1.5; margin-bottom: 9px; ${wrapStyle}">
+            ${escapeHtml(block.expression || "")}
+          </div>
+          ${tokenRows
+            .map(
+              (row) => `
+            <table dir="rtl" style="width: 100%; border-collapse: separate; border-spacing: 6px 5px; table-layout: fixed;">
+              <tr>
+                ${row
+                  .map((tk) => {
+                    const tc = resolveTokenColors(tk.color);
+                    return `
+                      <td style="vertical-align: top; border: 1.5px solid ${tc.border}; border-top: 4px solid ${tc.topBar}; background-color: ${tc.bg}; border-radius: 8px; padding: 7px 9px; text-align: right;">
+                        <div dir="ltr" style="display: inline-block; background-color: #FFFFFF; border: 1px solid ${tc.border}; color: ${tc.text}; border-radius: 5px; padding: 2px 7px; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize}px; font-weight: 800; margin-bottom: 4px; ${wrapStyle}">
+                          ${escapeHtml(tk.token)}
+                        </div>
+                        <div style="font-size: ${m.smallSize}px; font-weight: 900; color: ${tc.topBar}; margin-bottom: 2px; ${wrapStyle}">
+                          ${escapeHtml(tk.role)}
+                        </div>
+                        <div style="font-size: ${m.bodySize - 1}px; font-weight: 700; line-height: 1.5; color: #0F172A; ${wrapStyle}">
+                          ${formatText(tk.meaning)}
+                        </div>
+                      </td>
+                    `;
+                  })
+                  .join("")}
+              </tr>
+            </table>`
+            )
+            .join("")}
+          ${
+            block.takeaway
+              ? `<div dir="rtl" style="margin-top: 5px; background-color: ${palette.secondarySoft}; border: 1.5px solid ${palette.secondaryBorder}; border-radius: 7px; padding: 6px 10px; font-size: ${m.smallSize}px; font-weight: 800; color: ${palette.secondary}; text-align: right; ${wrapStyle}">
+                  الخلاصة: ${formatText(block.takeaway)}
+                </div>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  if (block.type === "mind_tree") {
+    const branches = (block.branches.length > 0
+      ? block.branches
+      : [{ title: "فرع 1", badge: "", items: ["نقطة أساسية"] }]
+    ).slice(0, 4);
+    const colW = `${(100 / branches.length).toFixed(2)}%`;
+
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div dir="rtl" style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <div style="padding: 11px 12px;">
+          <div style="margin: 0 auto; max-width: 82%; background-color: ${palette.primaryDark}; color: #FFFFFF; border-radius: 9px; padding: 8px 14px; text-align: center;">
+            <div style="font-size: ${m.bodySize + 0.5}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.rootTitle || "المفهوم المركزي")}
+            </div>
+            ${
+              block.rootSubtitle
+                ? `<div style="font-size: ${m.smallSize}px; font-weight: 600; color: #E2E8F0; margin-top: 2px; ${wrapStyle}">
+                    ${escapeHtml(block.rootSubtitle)}
+                  </div>`
+                : ""
+            }
+          </div>
+          <div style="width: 2px; height: 11px; background-color: ${palette.primary}; margin: 0 auto;"></div>
+          ${
+            branches.length > 1
+              ? `<div style="margin: 0 ${Math.round(100 / (branches.length * 2))}%; border-top: 2px solid ${palette.primary}; height: 9px;"></div>`
+              : ""
+          }
+          <table dir="rtl" style="width: 100%; border-collapse: separate; border-spacing: 6px 0; table-layout: fixed;">
+            <tr>
+              ${branches
+                .map((br, bIdx) => {
+                  const accentColor = bIdx % 2 === 0 ? palette.primary : palette.secondary;
+                  const softBg = bIdx % 2 === 0 ? palette.primarySoft : palette.secondarySoft;
+                  const borderColor = bIdx % 2 === 0 ? palette.primaryBorder : palette.secondaryBorder;
+                  return `
+                    <td style="width: ${colW}; vertical-align: top; border: 1.5px solid ${borderColor}; border-radius: 9px; background-color: #FFFFFF; overflow: hidden;">
+                      <div style="background-color: ${accentColor}; color: #FFFFFF; padding: 6px 8px; text-align: center;">
+                        <div style="font-size: ${m.bodySize - 1}px; font-weight: 900; line-height: 1.35; ${wrapStyle}">
+                          ${escapeHtml(br.title)}
+                        </div>
+                        ${
+                          br.badge
+                            ? `<div style="font-size: 10px; font-weight: 700; color: #FDE68A; margin-top: 2px; ${wrapStyle}">
+                                ${escapeHtml(br.badge)}
+                              </div>`
+                            : ""
+                        }
+                      </div>
+                      <div style="padding: 8px 9px; background-color: ${softBg};">
+                        ${br.items
+                          .map(
+                            (it) =>
+                              `<div style="font-size: ${m.smallSize}px; font-weight: 700; line-height: 1.55; color: #0F172A; margin-bottom: 3px; text-align: right; ${wrapStyle}">• ${formatText(
+                                it
+                              )}</div>`
+                          )
+                          .join("")}
+                      </div>
+                    </td>
+                  `;
+                })
+                .join("")}
+            </tr>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  if (block.type === "journal_entry") {
+    const lines = block.lines.length > 0 ? block.lines : [];
+    return `
+      <div style="border: 2px solid ${palette.primaryDark}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div dir="rtl" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums;">
+          <thead>
+            <tr style="background-color: ${palette.primarySoft}; border-bottom: 2px solid ${palette.primaryDark};">
+              <th style="width: 64px; padding: 6px 4px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 800; color: ${palette.primaryDark}; text-align: center; border-right: 1.5px solid #94A3B8;">Cpte D</th>
+              <th style="width: 64px; padding: 6px 4px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 800; color: ${palette.secondary}; text-align: center; border-right: 1.5px solid #94A3B8;">Cpte C</th>
+              <th style="padding: 6px 10px; font-size: 11px; font-weight: 900; color: #0F172A; text-align: center; border-right: 1.5px solid #94A3B8;">
+                ${escapeHtml(block.dateLabel || "Date de l'opération")}
+              </th>
+              <th style="width: 105px; padding: 6px 8px; font-size: 11px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; border-right: 1.5px solid #94A3B8;">Débit</th>
+              <th style="width: 105px; padding: 6px 8px; font-size: 11px; font-weight: 900; color: ${palette.secondary}; text-align: right;">Crédit</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${lines
+              .map((line, idx) => {
+                const isDebit = line.side === "D";
+                const dVal = (line.debitAmount || "").trim();
+                const cVal = (line.creditAmount || "").trim();
+                return `
+                  <tr style="background-color: ${idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"}; border-bottom: 1px solid #E2E8F0;">
+                    <td style="padding: ${m.cellPadY}px 4px; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 1}px; font-weight: 800; color: ${palette.primary}; text-align: center; border-right: 1.5px solid #94A3B8;">
+                      ${isDebit ? escapeHtml(line.accountCode || "") : ""}
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 4px; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 1}px; font-weight: 800; color: ${palette.secondary}; text-align: center; border-right: 1.5px solid #94A3B8;">
+                      ${!isDebit ? escapeHtml(line.accountCode || "") : ""}
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 10px ${m.cellPadY}px ${
+                  isDebit ? "10px" : "34px"
+                }; font-size: ${m.bodySize - 0.5}px; font-weight: ${
+                  isDebit ? "800" : "700"
+                }; color: #0F172A; text-align: left; border-right: 1.5px solid #94A3B8; ${wrapStyle}">
+                      ${escapeHtml(line.accountName || "")}
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 8px; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 1}px; font-weight: 800; color: ${palette.primaryDark}; text-align: right; border-right: 1.5px solid #94A3B8;">
+                      ${
+                        isDebit
+                          ? dVal
+                            ? escapeHtml(dVal)
+                            : `<span style="display:inline-block; min-width: 72px; border-bottom: 1.5px dashed #64748B;">&nbsp;</span>`
+                          : ""
+                      }
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 8px; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 1}px; font-weight: 800; color: ${palette.secondary}; text-align: right;">
+                      ${
+                        !isDebit
+                          ? cVal
+                            ? escapeHtml(cVal)
+                            : `<span style="display:inline-block; min-width: 72px; border-bottom: 1.5px dashed #64748B;">&nbsp;</span>`
+                          : ""
+                      }
+                    </td>
+                  </tr>
+                `;
+              })
+              .join("")}
+            <tr style="background-color: ${palette.accentSoft};">
+              <td style="border-right: 1.5px solid #94A3B8;"></td>
+              <td style="border-right: 1.5px solid #94A3B8;"></td>
+              <td colspan="3" style="padding: 6px 12px; text-align: left; font-size: ${m.smallSize}px; font-weight: 800; font-style: italic; color: ${palette.accentText}; ${wrapStyle}">
+                Libellé: ${escapeHtml(block.libelle || "")}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "bilan_map") {
+    const maxRows = Math.max(block.leftRows.length, block.rightRows.length, 1);
+    const renderBilanCell = (
+      row: { codeTag?: string; label: string; amount: string } | undefined,
+      isLeft: boolean,
+      isLast: boolean
+    ) => {
+      const borderB = isLast ? "none" : "1px solid #E2E8F0";
+      const sideDivider = isLeft ? `border-right: 2.5px solid ${palette.primaryDark};` : "";
+      if (!row) {
+        return `<td style="width: 50%; padding: ${m.cellPadY}px 10px; border-bottom: ${borderB}; ${sideDivider}">&nbsp;</td>`;
+      }
+      const hasAmt = row.amount.trim().length > 0;
+      const tagColor = isLeft ? palette.primary : palette.secondary;
+      return `
+        <td style="width: 50%; padding: ${m.cellPadY}px 9px; vertical-align: middle; border-bottom: ${borderB}; ${sideDivider}">
+          <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+            <tr>
+              ${
+                row.codeTag
+                  ? `<td style="width: 44px; vertical-align: middle;">
+                      <span style="display: inline-block; background-color: ${tagColor}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 4px;">
+                        ${escapeHtml(row.codeTag)}
+                      </span>
+                    </td>`
+                  : ""
+              }
+              <td style="vertical-align: middle; text-align: left; font-size: ${m.bodySize - 1}px; font-weight: 700; color: #0F172A; ${wrapStyle}">
+                ${escapeHtml(row.label)}
+              </td>
+              <td style="width: 96px; vertical-align: middle; text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 1}px; font-weight: 800; color: ${palette.primaryDark}; font-variant-numeric: tabular-nums;">
+                ${
+                  hasAmt
+                    ? escapeHtml(row.amount)
+                    : `<span style="display:inline-block; min-width: 72px; border-bottom: 1.5px dashed #64748B;">&nbsp;</span>`
+                }
+              </td>
+            </tr>
+          </table>
+        </td>
+      `;
+    };
+
+    return `
+      <div style="border: 2px solid ${palette.primaryDark}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <div dir="rtl" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+          ${escapeHtml(block.title || "خريطة الميزانية (Bilan)")}
+        </div>
+        <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <thead>
+            <tr>
+              <th style="width: 50%; background-color: ${palette.primarySoft}; color: ${palette.primaryDark}; padding: 7px 10px; font-size: ${m.bodySize - 0.5}px; font-weight: 900; text-align: center; border-bottom: 2px solid ${palette.primaryDark}; border-right: 2.5px solid ${palette.primaryDark}; ${wrapStyle}">
+                ${escapeHtml(block.leftHeader || "ACTIF (الاستعمالات)")}
+              </th>
+              <th style="width: 50%; background-color: ${palette.secondarySoft}; color: ${palette.secondary}; padding: 7px 10px; font-size: ${m.bodySize - 0.5}px; font-weight: 900; text-align: center; border-bottom: 2px solid ${palette.primaryDark}; ${wrapStyle}">
+                ${escapeHtml(block.rightHeader || "PASSIF (المصادر)")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            ${Array.from({ length: maxRows })
+              .map(
+                (_, idx) => `
+              <tr style="background-color: ${idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+                ${renderBilanCell(block.leftRows[idx], true, idx === maxRows - 1)}
+                ${renderBilanCell(block.rightRows[idx], false, idx === maxRows - 1)}
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+        ${
+          block.balanceCheckNote
+            ? `<div dir="rtl" style="background-color: ${palette.primaryDark}; color: #FDE68A; padding: 6px 12px; text-align: center; font-size: ${m.smallSize}px; font-weight: 900; ${wrapStyle}">
+                ${escapeHtml(block.balanceCheckNote)}
+              </div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  if (block.type === "mistake_xray") {
+    return `
+      <div style="border: 2px solid #DC2626; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: #991B1B; color: #FFFFFF;">
+          <tr>
+            <td style="padding: 7px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.title || "كاشف الخطأ القاتل في الامتحان")}
+            </td>
+            ${
+              block.trapLabel
+                ? `<td dir="ltr" style="width: 165px; padding: 7px 14px; text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; font-weight: 800; color: #FECACA; ${wrapStyle}">
+                    ${escapeHtml(block.trapLabel)}
+                  </td>`
+                : ""
+            }
+          </tr>
+        </table>
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tr>
+            <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: #FEF2F2; border-left: 2px solid #FECACA; text-align: right;">
+              <div style="display: inline-block; background-color: #DC2626; color: #FFFFFF; border-radius: 5px; padding: 2px 8px; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
+                ❌ الخطأ الشائع
+              </div>
+              <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.55; color: #7F1D1D; margin-bottom: 6px; ${wrapStyle}">
+                ${formatText(block.wrongWay || "")}
+              </div>
+              ${
+                block.whyWrong
+                  ? `<div style="background-color: #FFFFFF; border: 1px solid #FCA5A5; border-radius: 6px; padding: 6px 8px; font-size: ${m.smallSize}px; font-weight: 700; line-height: 1.5; color: #991B1B; ${wrapStyle}">
+                      علاش غالط؟ ${formatText(block.whyWrong)}
+                    </div>`
+                  : ""
+              }
+            </td>
+            <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: #ECFDF5; text-align: right;">
+              <div style="display: inline-block; background-color: #059669; color: #FFFFFF; border-radius: 5px; padding: 2px 8px; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
+                ✅ الطريقة الصحيحة (20/20)
+              </div>
+              <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.55; color: #064E3B; margin-bottom: 6px; ${wrapStyle}">
+                ${formatText(block.rightWay || "")}
+              </div>
+              ${
+                block.whyRight
+                  ? `<div style="background-color: #FFFFFF; border: 1px solid #6EE7B7; border-radius: 6px; padding: 6px 8px; font-size: ${m.smallSize}px; font-weight: 700; line-height: 1.5; color: #065F46; ${wrapStyle}">
+                      علاش صحيحة؟ ${formatText(block.whyRight)}
+                    </div>`
+                  : ""
+              }
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "cheat_matrix") {
+    const rows = block.rows.length > 0 ? block.rows : [];
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <div dir="rtl" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+          ${escapeHtml(block.title || "مصفوفة القرار السريع")}
+        </div>
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <thead>
+            <tr style="background-color: ${palette.primarySoft}; border-bottom: 2px solid ${palette.primaryBorder};">
+              <th style="width: 36%; padding: 7px 10px; font-size: ${m.smallSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; border-left: 1px solid ${palette.primaryBorder};">
+                ${escapeHtml(block.conditionHeader || "إلى لقيتي فـ التمرين")}
+              </th>
+              <th style="width: 40%; padding: 7px 10px; font-size: ${m.smallSize}px; font-weight: 900; color: ${palette.secondary}; text-align: right; border-left: 1px solid ${palette.primaryBorder};">
+                ${escapeHtml(block.actionHeader || "دير هاد الخطوة مباشرة")}
+              </th>
+              <th style="width: 24%; padding: 7px 10px; font-size: ${m.smallSize}px; font-weight: 900; color: #0F172A; text-align: center;">
+                ${escapeHtml(block.codeHeader || "الحساب / القاعدة")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map((r, rIdx) => {
+                const isLast = rIdx === rows.length - 1;
+                const borderB = isLast ? "none" : "1px solid #E2E8F0";
+                return `
+                  <tr style="background-color: ${rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+                    <td style="padding: ${m.cellPadY}px 10px; font-size: ${m.bodySize - 1}px; font-weight: 800; color: #0F172A; text-align: right; border-bottom: ${borderB}; border-left: 1px solid #E2E8F0; ${wrapStyle}">
+                      ${formatText(r.condition)}
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 10px; font-size: ${m.bodySize - 1}px; font-weight: 700; color: #334155; text-align: right; border-bottom: ${borderB}; border-left: 1px solid #E2E8F0; ${wrapStyle}">
+                      ${formatText(r.action)}
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 8px; text-align: center; vertical-align: middle; border-bottom: ${borderB};">
+                      <span dir="ltr" style="display: inline-block; background-color: ${palette.secondarySoft}; border: 1.5px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 6px; padding: 3px 7px; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize - 0.5}px; font-weight: 800; ${wrapStyle}">
+                        ${escapeHtml(r.codeOrRule)}
+                      </span>
+                    </td>
+                  </tr>
+                `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
   // vocab
   const pairs: { fr: string; ar: string }[][] = [];
   for (let i = 0; i < block.items.length; i += 2) {
@@ -1344,13 +2129,24 @@ function buildPageWrapperHtml(
   blocksHtml: string[],
   footerHtml: string,
   palette: WorksheetThemePalette,
-  blockGap: number
+  blockGap: number,
+  frameStyle: WorksheetFrameStyle
 ): string {
+  const is2080 = frameStyle === "blueprint_2080";
+  const isMinimal = frameStyle === "minimal_focus";
+  const frameBorderWidth = isMinimal ? 1.5 : FRAME_BORDER_PX;
+  const frameBorderColor = isMinimal ? "#CBD5E1" : palette.frameBorder;
+  const frameBg = is2080
+    ? "background-color: #FFFFFF; background-image: linear-gradient(to right, #F1F5F9 1px, transparent 1px), linear-gradient(to bottom, #F1F5F9 1px, transparent 1px); background-size: 26px 26px;"
+    : "background-color: #FFFFFF;";
+
   return `
     <div class="a4-sheet" data-page="${pageNumber}" style="width: ${A4_PAGE_WIDTH_PX}px; height: ${A4_PAGE_HEIGHT_PX}px; padding: ${PAGE_OUTER_PADDING_PX}px; background-color: #FFFFFF; box-sizing: border-box; overflow: hidden; page-break-after: ${
       pageNumber < totalPages ? "always" : "auto"
     }; break-after: ${pageNumber < totalPages ? "page" : "auto"};">
-      <div style="width: 100%; height: ${INNER_FRAME_HEIGHT_PX}px; border: ${FRAME_BORDER_PX}px solid ${palette.frameBorder}; border-radius: 14px; padding: ${FRAME_INNER_PADDING_PX}px; background-color: #FFFFFF; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;">
+      <div style="width: 100%; height: ${INNER_FRAME_HEIGHT_PX}px; border: ${frameBorderWidth}px solid ${frameBorderColor}; border-radius: ${
+    is2080 ? "10px" : "14px"
+  }; padding: ${FRAME_INNER_PADDING_PX}px; ${frameBg} display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;">
         ${headerHtml}
         <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: ${blockGap}px; overflow: hidden;">
           ${blocksHtml.join("\n")}
@@ -1566,7 +2362,8 @@ export async function buildPaginatedWorksheet(
       blocksOnPage,
       footerHtml,
       palette,
-      metrics.blockGap
+      metrics.blockGap,
+      data.frameStyle ?? "classic"
     );
   });
 
@@ -1791,12 +2588,14 @@ export function serializeWorksheetForJson(data: WorksheetData): string {
   return JSON.stringify(
     {
       theme: data.theme,
+      frameStyle: data.frameStyle ?? "classic",
       fontScale: data.fontScale,
       moduleCode: data.moduleCode,
       moduleName: data.moduleName,
       moduleNameAr: data.moduleNameAr,
       title: data.title,
       subtitle: data.subtitle,
+      roadmapText: data.roadmapText ?? "",
       tag: data.tag,
       showQr: data.showQr,
       qrUrl: data.qrUrl,
@@ -1813,6 +2612,14 @@ const VALID_THEMES: WorksheetThemeId[] = [
   "cobalt_gold",
   "emerald_sky",
   "crimson_navy",
+  "cyber_blueprint",
+  "obsidian_gold",
+];
+
+const VALID_FRAME_STYLES: WorksheetFrameStyle[] = [
+  "blueprint_2080",
+  "classic",
+  "minimal_focus",
 ];
 
 function asString(value: unknown, fallback = ""): string {
@@ -1841,6 +2648,10 @@ export function parseWorksheetJson(raw: string, fallback: WorksheetData): Worksh
   const obj = parsed as Record<string, unknown>;
   const rawTheme = asString(obj.theme, fallback.theme) as WorksheetThemeId;
   const theme = VALID_THEMES.includes(rawTheme) ? rawTheme : fallback.theme;
+  const rawFrame = asString(obj.frameStyle, fallback.frameStyle ?? "classic") as WorksheetFrameStyle;
+  const frameStyle = VALID_FRAME_STYLES.includes(rawFrame)
+    ? rawFrame
+    : fallback.frameStyle ?? "classic";
   const fontScale: WorksheetFontScale =
     obj.fontScale === "balanced" ? "balanced" : "video_large";
 
@@ -2051,23 +2862,162 @@ export function parseWorksheetJson(raw: string, fallback: WorksheetData): Worksh
           revealNote: asString(b.revealNote),
         };
       }
+      case "xray_anatomy": {
+        const validTokenColors = ["primary", "secondary", "accent", "neutral"] as const;
+        const tokens = Array.isArray(b.tokens)
+          ? b.tokens
+              .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === "object"))
+              .map((t) => {
+                const cRaw = asString(t.color);
+                const color = (validTokenColors as readonly string[]).includes(cRaw)
+                  ? (cRaw as "primary" | "secondary" | "accent" | "neutral")
+                  : "primary";
+                return {
+                  token: asString(t.token),
+                  role: asString(t.role),
+                  meaning: asString(t.meaning),
+                  color,
+                };
+              })
+              .filter((t) => t.token || t.meaning)
+          : [];
+        return {
+          id,
+          type: "xray_anatomy",
+          title: asString(b.title, "تشريح القاعدة بالأشعة (X-Ray)"),
+          expression: asString(b.expression, "Formule / Terme"),
+          expressionDir: b.expressionDir === "rtl" ? "rtl" : "ltr",
+          tokens:
+            tokens.length > 0
+              ? tokens
+              : [{ token: "Élément", role: "الدور", meaning: "المعنى بالدارجة", color: "primary" }],
+          takeaway: asString(b.takeaway),
+        };
+      }
+      case "mind_tree": {
+        const branches = Array.isArray(b.branches)
+          ? b.branches
+              .filter((br): br is Record<string, unknown> => Boolean(br && typeof br === "object"))
+              .map((br) => ({
+                title: asString(br.title, "فرع"),
+                badge: asString(br.badge),
+                items: asStringArray(br.items),
+              }))
+          : [];
+        return {
+          id,
+          type: "mind_tree",
+          title: asString(b.title, "الخريطة الذهنية للدرس"),
+          rootTitle: asString(b.rootTitle, "المفهوم الرئيسي"),
+          rootSubtitle: asString(b.rootSubtitle),
+          branches:
+            branches.length > 0
+              ? branches
+              : [{ title: "الفرع 1", badge: "", items: ["نقطة أساسية"] }],
+        };
+      }
+      case "journal_entry": {
+        const lines = Array.isArray(b.lines)
+          ? b.lines
+              .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+              .map((l) => ({
+                side: (l.side === "C" ? "C" : "D") as "D" | "C",
+                accountCode: asString(l.accountCode),
+                accountName: asString(l.accountName),
+                debitAmount: l.debitAmount == null ? "" : String(l.debitAmount),
+                creditAmount: l.creditAmount == null ? "" : String(l.creditAmount),
+              }))
+          : [];
+        return {
+          id,
+          type: "journal_entry",
+          title: asString(b.title, "القيد اليومي (Livre-Journal)"),
+          dateLabel: asString(b.dateLabel, "15/03/2026"),
+          lines:
+            lines.length > 0
+              ? lines
+              : [
+                  { side: "D", accountCode: "6111", accountName: "Achats de marchandises", debitAmount: "" },
+                  { side: "C", accountCode: "5141", accountName: "Banques", creditAmount: "" },
+                ],
+          libelle: asString(b.libelle, "Facture n°..."),
+        };
+      }
+      case "bilan_map": {
+        const parseBilanRows = (rawRows: unknown) =>
+          Array.isArray(rawRows)
+            ? rawRows
+                .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+                .map((r) => ({
+                  codeTag: asString(r.codeTag),
+                  label: asString(r.label),
+                  amount: r.amount == null ? "" : String(r.amount),
+                }))
+            : [];
+        return {
+          id,
+          type: "bilan_map",
+          title: asString(b.title, "خريطة الميزانية (ACTIF vs PASSIF)"),
+          leftHeader: asString(b.leftHeader, "ACTIF (الاستعمالات)"),
+          rightHeader: asString(b.rightHeader, "PASSIF (المصادر)"),
+          leftRows: parseBilanRows(b.leftRows),
+          rightRows: parseBilanRows(b.rightRows),
+          balanceCheckNote: asString(b.balanceCheckNote),
+        };
+      }
+      case "mistake_xray":
+        return {
+          id,
+          type: "mistake_xray",
+          title: asString(b.title, "كاشف الخطأ القاتل (❌ vs ✅)"),
+          trapLabel: asString(b.trapLabel),
+          wrongWay: asString(b.wrongWay),
+          whyWrong: asString(b.whyWrong),
+          rightWay: asString(b.rightWay),
+          whyRight: asString(b.whyRight),
+        };
+      case "cheat_matrix": {
+        const rows = Array.isArray(b.rows)
+          ? b.rows
+              .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+              .map((r) => ({
+                condition: asString(r.condition),
+                action: asString(r.action),
+                codeOrRule: asString(r.codeOrRule),
+              }))
+          : [];
+        return {
+          id,
+          type: "cheat_matrix",
+          title: asString(b.title, "مصفوفة القرار السريع (IF → THEN)"),
+          conditionHeader: asString(b.conditionHeader, "إلى لقيتي فـ التمرين"),
+          actionHeader: asString(b.actionHeader, "دير هاد الخطوة مباشرة"),
+          codeHeader: asString(b.codeHeader, "الحساب / القاعدة"),
+          rows:
+            rows.length > 0
+              ? rows
+              : [{ condition: "الحالة", action: "الإجراء", codeOrRule: "القاعدة" }],
+        };
+      }
       default:
         throw new Error(
           `نوع البلوك "${type || "فارغ"}" فـ البلوك رقم ${
             idx + 1
-          } غير معروف. الأنواع المسموحة: concept, analogy, flowchart, formula, steps, t_account, calc_cascade, quiz_hook, table, comparison, practice, callout, vocab.`
+          } غير معروف. الأنواع المسموحة: xray_anatomy, mind_tree, journal_entry, bilan_map, mistake_xray, cheat_matrix, concept, analogy, flowchart, formula, steps, t_account, calc_cascade, quiz_hook, table, comparison, practice, callout, vocab.`
         );
     }
   });
 
   return {
     theme,
+    frameStyle,
     fontScale,
     moduleCode,
     moduleName,
     moduleNameAr,
     title,
     subtitle: asString(obj.subtitle),
+    roadmapText: asString(obj.roadmapText),
     tag: asString(obj.tag),
     showQr: typeof obj.showQr === "boolean" ? obj.showQr : fallback.showQr,
     qrUrl: asString(obj.qrUrl, `https://gestion-bdarija.app/module/${moduleCode}`),
@@ -2211,12 +3161,14 @@ export function lessonToWorksheet(lesson: LessonData): WorksheetData {
 
   return {
     theme: "royal_emerald",
+    frameStyle: "classic",
     fontScale: "video_large",
     moduleCode: modCode,
     moduleName: mod?.name || modCode,
     moduleNameAr: mod?.name_ar || "",
     title: lesson.title,
     subtitle: lesson.subtitle_darija || "",
+    roadmapText: "",
     tag: "ورقة شرح الفيديو",
     showQr: true,
     qrUrl: `https://gestion-bdarija.app/module/${modCode}`,
