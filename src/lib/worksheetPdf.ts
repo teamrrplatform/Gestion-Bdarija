@@ -70,6 +70,52 @@ export type WorksheetBlock =
       type: "vocab";
       title?: string;
       items: { fr: string; ar: string }[];
+    }
+  | {
+      id: string;
+      type: "analogy";
+      title?: string;
+      realWorld: string;
+      connection: string;
+    }
+  | {
+      id: string;
+      type: "flowchart";
+      title: string;
+      direction: "horizontal" | "vertical";
+      nodes: { label: string; sublabel?: string }[];
+    }
+  | {
+      id: string;
+      type: "t_account";
+      title?: string;
+      accountCode: string;
+      accountName: string;
+      debitLabel?: string;
+      creditLabel?: string;
+      debitItems: { label: string; amount: string }[];
+      creditItems: { label: string; amount: string }[];
+      footerNote?: string;
+    }
+  | {
+      id: string;
+      type: "calc_cascade";
+      title: string;
+      rows: {
+        label: string;
+        operator?: "+" | "-" | "×" | "=" | "";
+        value: string;
+        isHighlight?: boolean;
+      }[];
+    }
+  | {
+      id: string;
+      type: "quiz_hook";
+      title?: string;
+      question: string;
+      options: string[];
+      correctIndex?: number | null;
+      revealNote?: string;
     };
 
 export interface WorksheetData {
@@ -190,7 +236,7 @@ export interface WorksheetPreset {
 export const WORKSHEET_PRESETS: WorksheetPreset[] = [
   {
     id: "bilan_video",
-    label: "شرح درس البيلان (M104)",
+    label: "شرح درس البيلان (تشبيه + خطاطة + تطبيق)",
     data: {
       theme: "royal_emerald",
       fontScale: "video_large",
@@ -206,18 +252,22 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
       blocks: [
         {
           id: "blk-1",
-          type: "concept",
-          title: "شنو هو Le Bilan ببساطة؟",
-          fr: "Le Bilan est une photographie du patrimoine de l'entreprise à une date donnée.",
-          darija:
-            "الحصيلة المحاسبية بحال تصويرة كتاخدها للشركة فواحد النهار محدد: اليسار (Actif) كيبين فين مشاو الفلوس، واليمين (Passif) كيبين منين جاو الفلوس.",
+          type: "analogy",
+          title: "قبل ما نبداو: تخيلها فحياتك اليومية",
+          realWorld: "بغيتي تشري دار بـ 300.000 DH: حطيتي 200.000 من جيبك و تسلفتي 100.000 من البانكة.",
+          connection:
+            "الدار (Actif = فين مشاو الفلوس) كتساوي بالضبط جيبك + البانكة (Passif = منين جاو الفلوس).",
         },
         {
           id: "blk-2",
-          type: "formula",
-          title: "القاعدة الذهبية للتوازن",
-          equation: "TOTAL ACTIF = TOTAL PASSIF",
-          note: "ديما مجموع الاستعمالات خاصو يساوي مجموع المصادر درهم بدرهم!",
+          type: "flowchart",
+          title: "مسار قراءة الحصيلة فـ 3 ثواني",
+          direction: "horizontal",
+          nodes: [
+            { label: "1. المصادر (Passif)", sublabel: "راس المال + الديون" },
+            { label: "2. الاستعمالات (Actif)", sublabel: "الممتلكات + السطوك" },
+            { label: "3. التوازن", sublabel: "Actif = Passif" },
+          ],
         },
         {
           id: "blk-3",
@@ -241,10 +291,10 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
           type: "practice",
           title: "تطبيق مباشر بالقلم (نحسبوه مجموعين)",
           prompt:
-            "شركة عندها Capital = 200 000 DH و Emprunt = 80 000 DH، وشرات محل بـ 180 000 DH وسلعة بـ 60 000 DH. شحال خاص يبقى فـ البانكة باش يكون البيلان متوازن؟",
-          answerSpaceLines: 5,
+            "شركة عندها Capital = 200 000 DH و Emprunt = 80 000 DH، وشرات محل بـ 180 000 DH وسلعة بـ 60 000 DH. شحال خاص يبقى فـ البانكة؟",
+          answerSpaceLines: 4,
           spaceStyle: "lined",
-          solutionHint: "مجموع Passif = 280 000 DH -> البنك = 280 000 - (180 000 + 60 000)",
+          solutionHint: "مجموع Passif = 280 000 DH",
         },
         {
           id: "blk-5",
@@ -257,80 +307,105 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
     },
   },
   {
-    id: "live_exercise",
-    label: "ورقة تمرين تفاعلي مع مساحة للحل",
+    id: "t_account_invoice",
+    label: "محاسبة: حساب T + سلسلة الفاتورة",
     data: {
       theme: "cobalt_gold",
       fontScale: "video_large",
-      moduleCode: "M107",
-      moduleName: "Comptabilité générale 2",
-      moduleNameAr: "المحاسبة العامة 2",
-      title: "Les Amortissements — حساب الاهتلاك الخطي",
-      subtitle: "تطبيق عملي خطوة بخطوة على الماكينات والمعدات",
-      tag: "تمرين الفيديو #02",
+      moduleCode: "M104",
+      moduleName: "Comptabilité générale 1",
+      moduleNameAr: "المحاسبة العامة 1",
+      title: "La Facture & Le Compte en T — الفاتورة وحساب البنك",
+      subtitle: "كيفاش نحسبو الصافي التجاري ونسجلوه فـ حساب T بلا غلط",
+      tag: "تطبيق عملي #02",
       showQr: false,
-      qrUrl: "https://gestion-bdarija.app/module/M107",
-      footerNote: "@gestionbdarija · ورقة عمل خاصة بالشرح المباشر",
+      qrUrl: "https://gestion-bdarija.app/module/M104",
+      footerNote: "@gestionbdarija · ورقة الشرح المباشر بالقلم",
       blocks: [
         {
-          id: "blk-ex-1",
-          type: "formula",
-          title: "علاقة الاهتلاك الخطي (Amortissement Linéaire)",
-          equation: "Annuité = VO × Taux × (n / 12)",
-          note: "VO = القيمة الأصلية HT | Taux = 100 / المدة | n = عدد الأشهر فالعام.",
-        },
-        {
-          id: "blk-ex-2",
-          type: "table",
-          title: "معطيات التمرين (عمر الجدول فالشرح)",
-          dir: "ltr",
-          headers: ["Immobilisation", "VO (HT)", "Date d'achat", "Durée", "Taux (%)"],
+          id: "blk-inv-1",
+          type: "calc_cascade",
+          title: "سلسلة حساب الفاتورة (كمل الفراغات فالشرح)",
           rows: [
-            ["Matériel informatique", "60 000 DH", "01/04/2025", "5 ans", ""],
-            ["Matériel de transport", "180 000 DH", "01/01/2025", "5 ans", ""],
+            { label: "Montant Brut HT (المبلغ الخام)", operator: "", value: "100 000 DH" },
+            { label: "Remise 10% (التخفيض التجاري)", operator: "-", value: "" },
+            { label: "Net Commercial (الصافي التجاري)", operator: "=", value: "", isHighlight: true },
+            { label: "TVA 20% (الضريبة)", operator: "+", value: "" },
+            { label: "Net à Payer TTC (المجموع بالضريبة)", operator: "=", value: "", isHighlight: true },
           ],
         },
         {
-          id: "blk-ex-3",
-          type: "practice",
-          title: "منطقة الحل والشرح المباشر",
-          prompt: "1) احسب معدل الاهتلاك Taux لكل آلة.  2) احسب قسط الاهتلاك Annuité لسنة 2025.",
-          answerSpaceLines: 8,
-          spaceStyle: "grid",
-          solutionHint: "تذكر القاعدة: الآلة الأولى استُعملت 9 أشهر فقط فـ 2025 (من أبريل إلى دجنبر).",
+          id: "blk-inv-2",
+          type: "t_account",
+          title: "تطبيق على حركة البنك (Compte en T)",
+          accountCode: "5141",
+          accountName: "Banque",
+          debitLabel: "Débit (+ دخلات)",
+          creditLabel: "Crédit (- خرجات)",
+          debitItems: [
+            { label: "Solde initial", amount: "150 000 DH" },
+            { label: "Vente client", amount: "40 000 DH" },
+          ],
+          creditItems: [
+            { label: "Achat fournisseur", amount: "" },
+            { label: "Loyer du mois", amount: "8 000 DH" },
+          ],
+          footerNote: "Solde final = ...................... DH",
+        },
+        {
+          id: "blk-inv-3",
+          type: "callout",
+          kind: "tip",
+          title: "قاعدة الترتيب فالفاتورة",
+          text: "ديما كنحسبو التخفيض التجاري (RRR) قبل التخفيض المالي (Escompte)، عاد كنزيدو TVA فالآخر.",
         },
       ],
     },
   },
   {
-    id: "traps_cheatsheet",
-    label: "ورقة فخاخ ومصطلحات (سريعة)",
+    id: "reels_quiz_hook",
+    label: "فيديو سريع / Reels (سؤال خطاف + خطاطة)",
     data: {
       theme: "crimson_navy",
       fontScale: "video_large",
       moduleCode: "M106",
       moduleName: "Marketing",
       moduleNameAr: "التسويق",
-      title: "المزيج التسويقي 4P وأشهر الأخطاء",
-      subtitle: "خلاصة مركزة قبل الفرض والامتحان الوطني",
-      tag: "كبسولة سريعة",
+      title: "المزيج التسويقي 4P فـ 60 ثانية",
+      subtitle: "اختبر راسك قبل ما نشرحو القاعدة بالدارجة",
+      tag: "كبسولة فيديو سريع",
       showQr: true,
       qrUrl: "https://gestion-bdarija.app/module/M106",
       footerNote: "@gestionbdarija · التسويق بالدارجة",
       blocks: [
         {
-          id: "blk-mk-1",
-          type: "steps",
-          title: "العناصر الأربعة للمزيج التسويقي (4P)",
-          items: [
-            "Produit (المنتج): الجودة، التصميم، العلامة التجارية، والتغليف.",
-            "Prix (الثمن): استراتيجية التسعير، التخفيضات، وشروط الأداء.",
-            "Place / Distribution (التوزيع): قنوات البيع ونقط الوصول للزبون.",
-            "Promotion / Communication (التواصل): الإشهار، التسويق الرقمي، والعلاقات العامة.",
+          id: "blk-qh-1",
+          type: "quiz_hook",
+          title: "تحدي 3 ثواني — جاوب قبل ما نكملو!",
+          question:
+            "إيلا شركة نقصات الثمن باش تنافس فالسوق، واش هاد القرار كيدخل فـ Promotion ولا Prix؟",
+          options: [
+            "كيتسمى Promotion حيت فيه تخفيض",
+            "كيتسمى Prix (استراتيجية التسعير)",
+            "كيتسمى Place (التوزيع)",
+          ],
+          correctIndex: null,
+          revealNote: "جاوب فذهنك وشوف التصحيح فالشرح التحت 👇",
+        },
+        {
+          id: "blk-qh-2",
+          type: "flowchart",
+          title: "المزيج التسويقي الكامل (4P)",
+          direction: "horizontal",
+          nodes: [
+            { label: "Produit", sublabel: "المنتج والجودة" },
+            { label: "Prix", sublabel: "الثمن والتخفيض" },
+            { label: "Place", sublabel: "نقط البيع" },
+            { label: "Promotion", sublabel: "الإشهار والتواصل" },
           ],
         },
         {
-          id: "blk-mk-2",
+          id: "blk-qh-3",
           type: "vocab",
           title: "مصطلحات خاصك تعقل عليها",
           items: [
@@ -339,13 +414,6 @@ export const WORKSHEET_PRESETS: WorksheetPreset[] = [
             { fr: "Part de marché", ar: "الحصة من السوق" },
             { fr: "Fidélisation", ar: "الحفاظ على وفاء الزبناء" },
           ],
-        },
-        {
-          id: "blk-mk-3",
-          type: "callout",
-          kind: "tip",
-          title: "نصيحة للامتحان",
-          text: "ديما ربط قرار التسعير والتوزيع مع القدرة الشرائية ديال الفئة المستهدفة (Cible) باش تكون الإجابة مقنعة.",
         },
       ],
     },
@@ -876,6 +944,344 @@ function renderBlockHtml(
             </td>
           </tr>
         </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "analogy") {
+    return `
+      <div style="border: 2px solid ${palette.accentBorder}; border-radius: 10px; background-color: ${palette.accentSoft}; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: ${palette.accent}; color: #FFFFFF;">
+          <tr>
+            <td style="padding: 7px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.title || "تشبيه من الواقع باش تفهم دغيا")}
+            </td>
+            <td style="width: 95px; padding: 7px 14px; text-align: left; font-size: 10.5px; font-weight: 800;">
+              مثال واقعي
+            </td>
+          </tr>
+        </table>
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tr>
+            <td style="width: 47%; vertical-align: top; padding: 10px 12px; background-color: #FFFFFF; border-left: 1.5px solid ${palette.accentBorder}; text-align: right;">
+              <div style="font-size: 10.5px; font-weight: 900; color: ${palette.accentText}; margin-bottom: 3px;">فـ الحياة اليومية:</div>
+              <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 700; line-height: 1.65; color: #0F172A; ${wrapStyle}">
+                ${formatText(block.realWorld || "")}
+              </div>
+            </td>
+            <td style="width: 6%; vertical-align: middle; text-align: center; background-color: ${palette.accentSoft}; font-size: 18px; font-weight: 900; color: ${palette.accent};">
+              &#8592;
+            </td>
+            <td style="width: 47%; vertical-align: top; padding: 10px 12px; background-color: ${palette.accentSoft}; text-align: right;">
+              <div style="font-size: 10.5px; font-weight: 900; color: ${palette.primaryDark}; margin-bottom: 3px;">فـ الدرس والامتحان:</div>
+              <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.65; color: #0F172A; ${wrapStyle}">
+                ${formatText(block.connection || "")}
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "flowchart") {
+    const nodes = block.nodes.length > 0 ? block.nodes : [{ label: "الخطوة 1", sublabel: "" }];
+    if (block.direction === "vertical") {
+      return `
+        <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+          <div style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+            ${escapeHtml(block.title || "خطاطة الشرح")}
+          </div>
+          <div style="padding: 10px 14px;">
+            ${nodes
+              .map(
+                (node, idx) => `
+              <div>
+                <div style="border: 1.5px solid ${
+                  idx === nodes.length - 1 ? palette.secondaryBorder : palette.primaryBorder
+                }; background-color: ${
+                  idx === nodes.length - 1 ? palette.secondarySoft : palette.primarySoft
+                }; border-radius: 8px; padding: 8px 12px; text-align: center;">
+                  <div style="font-size: ${m.bodySize}px; font-weight: 900; color: ${
+                    idx === nodes.length - 1 ? palette.secondary : palette.primaryDark
+                  }; ${wrapStyle}">
+                    ${escapeHtml(node.label)}
+                  </div>
+                  ${
+                    node.sublabel
+                      ? `<div style="font-size: ${m.smallSize}px; font-weight: 700; color: #334155; margin-top: 2px; ${wrapStyle}">${escapeHtml(
+                          node.sublabel
+                        )}</div>`
+                      : ""
+                  }
+                </div>
+                ${
+                  idx < nodes.length - 1
+                    ? `<div style="text-align: center; font-size: 16px; font-weight: 900; color: ${palette.primary}; line-height: 1.1; padding: 2px 0;">&#8595;</div>`
+                    : ""
+                }
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    // Horizontal flowchart (RTL flow: arrow points left &#8592;)
+    const safeNodes = nodes.slice(0, 5);
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <div style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+          ${escapeHtml(block.title || "خطاطة الشرح")}
+        </div>
+        <div style="padding: 10px 10px;">
+          <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+            <tr>
+              ${safeNodes
+                .map((node, idx) => {
+                  const isLast = idx === safeNodes.length - 1;
+                  return `
+                    <td style="vertical-align: stretch; padding: 0 3px;">
+                      <div style="height: 100%; border: 1.5px solid ${
+                        isLast ? palette.secondaryBorder : palette.primaryBorder
+                      }; background-color: ${
+                        isLast ? palette.secondarySoft : palette.primarySoft
+                      }; border-radius: 8px; padding: 9px 7px; text-align: center;">
+                        <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 900; color: ${
+                          isLast ? palette.secondary : palette.primaryDark
+                        }; line-height: 1.35; ${wrapStyle}">
+                          ${escapeHtml(node.label)}
+                        </div>
+                        ${
+                          node.sublabel
+                            ? `<div style="font-size: ${m.smallSize - 0.5}px; font-weight: 700; color: #334155; margin-top: 4px; line-height: 1.4; ${wrapStyle}">
+                                ${escapeHtml(node.sublabel)}
+                              </div>`
+                            : ""
+                        }
+                      </div>
+                    </td>
+                    ${
+                      !isLast
+                        ? `<td style="width: 20px; vertical-align: middle; text-align: center; font-size: 16px; font-weight: 900; color: ${palette.primary}; padding: 0;">&#8592;</td>`
+                        : ""
+                    }
+                  `;
+                })
+                .join("")}
+            </tr>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  if (block.type === "t_account") {
+    const maxRows = Math.max(block.debitItems.length, block.creditItems.length, 2);
+    const rowsHtml = Array.from({ length: maxRows })
+      .map((_, rIdx) => {
+        const d = block.debitItems[rIdx];
+        const c = block.creditItems[rIdx];
+        const isLast = rIdx === maxRows - 1;
+        const borderB = isLast ? "none" : "1px solid #E2E8F0";
+
+        const renderSide = (
+          item: { label: string; amount: string } | undefined,
+          isDebit: boolean
+        ) => {
+          const sideBorder = isDebit ? `border-right: 3px solid ${palette.primaryDark};` : "";
+          if (!item) {
+            return `<td style="width: 50%; padding: ${m.cellPadY}px 10px; ${borderB}; ${sideBorder}">&nbsp;</td>`;
+          }
+          const hasAmount = item.amount.trim().length > 0;
+          return `
+            <td style="width: 50%; padding: ${m.cellPadY}px 10px; vertical-align: middle; border-bottom: ${borderB}; ${sideBorder}">
+              <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="text-align: left; font-size: ${m.bodySize - 1}px; font-weight: 700; color: #334155; ${wrapStyle}">
+                    ${escapeHtml(item.label)}
+                  </td>
+                  <td style="width: 108px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 0.5}px; font-weight: 800; color: ${palette.primaryDark}; font-variant-numeric: tabular-nums;">
+                    ${
+                      hasAmount
+                        ? escapeHtml(item.amount)
+                        : `<span style="display:inline-block; min-width: 78px; border-bottom: 1.5px dashed #64748B;">&nbsp;</span>`
+                    }
+                  </td>
+                </tr>
+              </table>
+            </td>
+          `;
+        };
+
+        return `
+          <tr style="background-color: ${rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"};">
+            ${renderSide(d, true)}
+            ${renderSide(c, false)}
+          </tr>
+        `;
+      })
+      .join("");
+
+    return `
+      <div style="border: 2px solid ${palette.primaryDark}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        ${
+          block.title
+            ? `<div dir="rtl" style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
+                ${escapeHtml(block.title)}
+              </div>`
+            : ""
+        }
+        <div dir="ltr" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 8px 14px; text-align: center; font-size: ${m.blockTitleSize}px; font-weight: 900;">
+          <span style="display: inline-block; background-color: ${palette.secondary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; padding: 1px 8px; border-radius: 5px; margin-right: 8px; font-size: 12px;">
+            ${escapeHtml(block.accountCode || "5141")}
+          </span>
+          <span>${escapeHtml(block.accountName || "Compte")}</span>
+        </div>
+        <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <thead>
+            <tr>
+              <th style="width: 50%; background-color: ${palette.secondarySoft}; color: ${palette.secondary}; padding: 7px 10px; font-size: ${m.bodySize - 0.5}px; font-weight: 900; text-align: center; border-bottom: 2.5px solid ${palette.primaryDark}; border-right: 3px solid ${palette.primaryDark};">
+                ${escapeHtml(block.debitLabel || "Débit (+)")}
+              </th>
+              <th style="width: 50%; background-color: ${palette.primarySoft}; color: ${palette.primaryDark}; padding: 7px 10px; font-size: ${m.bodySize - 0.5}px; font-weight: 900; text-align: center; border-bottom: 2.5px solid ${palette.primaryDark};">
+                ${escapeHtml(block.creditLabel || "Crédit (-)")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+        ${
+          block.footerNote
+            ? `<div dir="ltr" style="background-color: #F8FAFC; border-top: 1.5px solid #CBD5E1; padding: 7px 14px; text-align: center; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize - 0.5}px; font-weight: 800; color: ${palette.primaryDark}; ${wrapStyle}">
+                ${escapeHtml(block.footerNote)}
+              </div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  if (block.type === "calc_cascade") {
+    return `
+      <div style="border: 2px solid ${palette.primaryBorder}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <div dir="rtl" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; text-align: right; ${wrapStyle}">
+          ${escapeHtml(block.title || "سلسلة الحساب خطوة بخطوة")}
+        </div>
+        <table dir="ltr" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tbody>
+            ${block.rows
+              .map((row, rIdx) => {
+                const isLast = rIdx === block.rows.length - 1;
+                const hasVal = row.value.trim().length > 0;
+                const rowBg = row.isHighlight
+                  ? palette.secondarySoft
+                  : rIdx % 2 === 0
+                  ? "#FFFFFF"
+                  : "#F8FAFC";
+                const borderB = isLast ? "none" : "1px solid #E2E8F0";
+
+                return `
+                  <tr style="background-color: ${rowBg};">
+                    <td style="width: 42px; padding: ${m.cellPadY}px 6px; text-align: center; border-bottom: ${borderB};">
+                      ${
+                        row.operator
+                          ? `<span style="display: inline-block; width: 24px; height: 24px; line-height: 24px; border-radius: 6px; background-color: ${
+                              row.isHighlight ? palette.secondary : palette.primary
+                            }; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 900; text-align: center;">
+                              ${escapeHtml(row.operator)}
+                            </span>`
+                          : ""
+                      }
+                    </td>
+                    <td style="padding: ${m.cellPadY}px 8px; text-align: left; font-size: ${m.bodySize - 0.5}px; font-weight: ${
+                  row.isHighlight ? "900" : "700"
+                }; color: ${row.isHighlight ? palette.secondary : "#0F172A"}; border-bottom: ${borderB}; ${wrapStyle}">
+                      ${escapeHtml(row.label)}
+                    </td>
+                    <td style="width: 170px; padding: ${m.cellPadY}px 14px; text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: ${m.bodySize}px; font-weight: 900; color: ${
+                  row.isHighlight ? palette.secondary : palette.primaryDark
+                }; font-variant-numeric: tabular-nums; border-bottom: ${borderB};">
+                      ${
+                        hasVal
+                          ? escapeHtml(row.value)
+                          : `<span style="display: inline-block; min-width: 115px; border-bottom: 2px dashed #64748B;">&nbsp;</span>`
+                      }
+                    </td>
+                  </tr>
+                `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (block.type === "quiz_hook") {
+    const letters = ["A", "B", "C", "D"];
+    return `
+      <div style="border: 2px solid ${palette.primary}; border-radius: 10px; background-color: #FFFFFF; overflow: hidden;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; background-color: ${palette.primary}; color: #FFFFFF;">
+          <tr>
+            <td style="padding: 7px 14px; text-align: right; font-size: ${m.blockTitleSize}px; font-weight: 900; ${wrapStyle}">
+              ${escapeHtml(block.title || "تحدي سريع — جاوب قبل ما نكملو!")}
+            </td>
+            <td style="width: 85px; padding: 7px 14px; text-align: left; font-size: 11px; font-weight: 900; color: #FDE68A;">
+              سؤال
+            </td>
+          </tr>
+        </table>
+        <div style="padding: 11px 14px;">
+          <div dir="rtl" style="font-size: ${m.bodySize}px; font-weight: 800; line-height: 1.65; color: #0F172A; margin-bottom: 9px; text-align: right; ${wrapStyle}">
+            ${formatText(block.question || "")}
+          </div>
+          <table dir="rtl" style="width: 100%; border-collapse: separate; border-spacing: 0 6px;">
+            <tbody>
+              ${block.options
+                .map((opt, oIdx) => {
+                  const isCorrect =
+                    typeof block.correctIndex === "number" && block.correctIndex === oIdx;
+                  return `
+                    <tr>
+                      <td style="border: 1.5px solid ${
+                        isCorrect ? palette.secondary : "#CBD5E1"
+                      }; background-color: ${
+                    isCorrect ? palette.secondarySoft : "#F8FAFC"
+                  }; border-radius: 8px; padding: 7px 10px;">
+                        <table dir="rtl" style="width: 100%; border-collapse: collapse;">
+                          <tr>
+                            <td style="width: 30px; vertical-align: middle;">
+                              <div dir="ltr" style="width: 22px; height: 22px; line-height: 22px; border-radius: 5px; background-color: ${
+                                isCorrect ? palette.secondary : palette.primaryDark
+                              }; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; font-weight: 900; text-align: center;">
+                                ${letters[oIdx] ?? oIdx + 1}
+                              </div>
+                            </td>
+                            <td style="vertical-align: middle; text-align: right; font-size: ${m.bodySize - 0.5}px; font-weight: 700; color: #0F172A; ${wrapStyle}">
+                              ${escapeHtml(opt)}
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+          ${
+            block.revealNote
+              ? `<div dir="rtl" style="margin-top: 4px; font-size: ${m.smallSize}px; font-weight: 800; color: ${palette.primary}; text-align: right; ${wrapStyle}">
+                  ${escapeHtml(block.revealNote)}
+                </div>`
+              : ""
+          }
+        </div>
       </div>
     `;
   }
@@ -1556,11 +1962,100 @@ export function parseWorksheetJson(raw: string, fallback: WorksheetData): Worksh
           items,
         };
       }
+      case "analogy":
+        return {
+          id,
+          type: "analogy",
+          title: asString(b.title, "تشبيه من الواقع باش تفهم دغيا"),
+          realWorld: asString(b.realWorld),
+          connection: asString(b.connection),
+        };
+      case "flowchart": {
+        const nodes = Array.isArray(b.nodes)
+          ? b.nodes
+              .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === "object"))
+              .map((n) => ({
+                label: asString(n.label),
+                sublabel: asString(n.sublabel),
+              }))
+              .filter((n) => n.label)
+          : [];
+        return {
+          id,
+          type: "flowchart",
+          title: asString(b.title, "خطاطة الشرح"),
+          direction: b.direction === "vertical" ? "vertical" : "horizontal",
+          nodes: nodes.length > 0 ? nodes : [{ label: "الخطوة 1", sublabel: "" }],
+        };
+      }
+      case "t_account": {
+        const parseSide = (rawItems: unknown) =>
+          Array.isArray(rawItems)
+            ? rawItems
+                .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+                .map((x) => ({
+                  label: asString(x.label),
+                  amount: x.amount == null ? "" : String(x.amount),
+                }))
+            : [];
+        return {
+          id,
+          type: "t_account",
+          title: asString(b.title),
+          accountCode: asString(b.accountCode, "5141"),
+          accountName: asString(b.accountName, "Banque"),
+          debitLabel: asString(b.debitLabel, "Débit (+)"),
+          creditLabel: asString(b.creditLabel, "Crédit (-)"),
+          debitItems: parseSide(b.debitItems),
+          creditItems: parseSide(b.creditItems),
+          footerNote: asString(b.footerNote),
+        };
+      }
+      case "calc_cascade": {
+        const validOps = ["+", "-", "×", "=", ""] as const;
+        const rows = Array.isArray(b.rows)
+          ? b.rows
+              .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+              .map((r) => {
+                const opRaw = asString(r.operator);
+                const operator = (validOps as readonly string[]).includes(opRaw)
+                  ? (opRaw as "+" | "-" | "×" | "=" | "")
+                  : "";
+                return {
+                  label: asString(r.label),
+                  operator,
+                  value: r.value == null ? "" : String(r.value),
+                  isHighlight: Boolean(r.isHighlight),
+                };
+              })
+          : [];
+        return {
+          id,
+          type: "calc_cascade",
+          title: asString(b.title, "سلسلة الحساب خطوة بخطوة"),
+          rows: rows.length > 0 ? rows : [{ label: "Montant", operator: "", value: "" }],
+        };
+      }
+      case "quiz_hook": {
+        const options = asStringArray(b.options);
+        return {
+          id,
+          type: "quiz_hook",
+          title: asString(b.title, "تحدي 3 ثواني — جاوب قبل ما نكملو!"),
+          question: asString(b.question),
+          options: options.length > 0 ? options : ["الإجابة A", "الإجابة B"],
+          correctIndex:
+            typeof b.correctIndex === "number" && Number.isFinite(b.correctIndex)
+              ? Math.round(b.correctIndex)
+              : null,
+          revealNote: asString(b.revealNote),
+        };
+      }
       default:
         throw new Error(
           `نوع البلوك "${type || "فارغ"}" فـ البلوك رقم ${
             idx + 1
-          } غير معروف. الأنواع المسموحة: concept, formula, steps, table, comparison, practice, callout, vocab.`
+          } غير معروف. الأنواع المسموحة: concept, analogy, flowchart, formula, steps, t_account, calc_cascade, quiz_hook, table, comparison, practice, callout, vocab.`
         );
     }
   });
@@ -1598,6 +2093,15 @@ export function lessonToWorksheet(lesson: LessonData): WorksheetData {
           darija: m.darija || "",
         });
       }
+      if (m.analogy) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "analogy",
+          title: "تشبيه من الواقع",
+          realWorld: m.analogy.realWorld,
+          connection: m.analogy.connection,
+        });
+      }
       if (m.formula) {
         blocks.push({
           id: createWorksheetBlockId(),
@@ -1605,6 +2109,26 @@ export function lessonToWorksheet(lesson: LessonData): WorksheetData {
           title: m.formula.title,
           equation: m.formula.equation,
           note: m.formula.note_darija || "",
+        });
+      }
+      if (m.calculationMatrix) {
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "calc_cascade",
+          title: m.calculationMatrix.title,
+          rows: [
+            ...m.calculationMatrix.steps.map((s) => ({
+              label: s.label,
+              operator: "" as const,
+              value: s.value,
+            })),
+            {
+              label: "النتيجة النهائية",
+              operator: "=" as const,
+              value: m.calculationMatrix.finalResult,
+              isHighlight: true,
+            },
+          ],
         });
       }
       if (m.comparison) {

@@ -59,6 +59,11 @@ import {
 } from "../lib/supabase";
 
 const BLOCK_TYPE_LABELS: Record<WorksheetBlock["type"], string> = {
+  analogy: "تشبيه واقعي (خطاف)",
+  flowchart: "خطاطة / مسار بصري",
+  t_account: "حساب T المحاسبي",
+  calc_cascade: "سلسلة حساب / فاتورة",
+  quiz_hook: "سؤال تفاعلي للجمهور",
   concept: "فكرة / شرح",
   formula: "قاعدة / معادلة",
   steps: "خطوات مرقمة",
@@ -67,6 +72,14 @@ const BLOCK_TYPE_LABELS: Record<WorksheetBlock["type"], string> = {
   practice: "تطبيق + مساحة للحل",
   callout: "تنبيه / فخ امتحان",
   vocab: "قاموس مصطلحات",
+};
+
+type PromptGoalId = "lesson_explain" | "accounting_practice" | "reels_hook";
+
+const PROMPT_GOAL_LABELS: Record<PromptGoalId, string> = {
+  lesson_explain: "شرح درس كامل (تشبيه + خطاطة + تطبيق)",
+  accounting_practice: "تمرين محاسبة (حساب T + سلسلة + فراغات للحل)",
+  reels_hook: "فيديو قصير / Reels (سؤال خطاف + خطاطة)",
 };
 
 function wrapSinglePagePreviewDoc(pageHtml: string): string {
@@ -116,6 +129,7 @@ export default function AdminWorksheetStudio() {
   );
   const [jsonError, setJsonError] = useState("");
   const [jsonApplied, setJsonApplied] = useState(false);
+  const [promptGoal, setPromptGoal] = useState<PromptGoalId>("lesson_explain");
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const [adminLessons, setAdminLessons] = useState<AdminLessonRecord[]>([]);
@@ -337,36 +351,76 @@ export default function AdminWorksheetStudio() {
   };
 
   const handleCopyAiPrompt = async () => {
-    const promptText = `أنت مصمم أوراق عمل تعليمية لمنصة "Gestion Bdarija" لتصوير فيديوهات الشرح على الورق (طباعة A4 واضحة بدون خروج عن الإطار).
-أعطني ورقة عمل بصيغة Strict JSON فقط (بدون شرح إضافي وبدون markdown أو تعليقات) وفق هاد البنية:
+    const goalInstructions =
+      promptGoal === "accounting_practice"
+        ? `الهدف: ورقة تمرين تطبيقي للمحاسبة/التدبير لتصوير الحل المباشر بالقلم.
+التسلسل المطلوب في blocks (4 إلى 5 بلوكات):
+1) "formula": القاعدة الأساسية لي غنخدمو بها التمرين.
+2) "calc_cascade" أو "table": اترك الخانات الأخيرة فارغة ("value": "") باش نكتبو الحل بالستيلو أثناء التصوير.
+3) "t_account": حساب T محاسبي حقيقي (Débit / Crédit) برقم الحساب فـ Plan Comptable Marocain مع ترك مبلغ واحد على الأقل فارغ ("").
+4) "practice": سؤال تطبيقي قصير مع مساحة كتابة ("answerSpaceLines": 5).
+5) "callout" ("kind": "trap"): أشهر خطأ كيديروه الطلبة فهاد الحساب.`
+        : promptGoal === "reels_hook"
+        ? `الهدف: كبسولة فيديو قصير (Reels / TikTok — صفحة A4 واحدة فقط مركزة).
+التسلسل المطلوب في blocks (3 إلى 4 بلوكات فقط):
+1) "quiz_hook": سؤال خطاف فـ 3 ثواني يطيح فيه الطالب ("correctIndex": null باش يجاوب الجمهور قبل التصحيح).
+2) "flowchart": خطاطة أفقية ("direction": "horizontal") فيها 3 أو 4 خطوات قصيرة جداً.
+3) "vocab" أو "callout" ("kind": "trap"): أهم مصطلحين أو فخ الامتحان.`
+        : `الهدف: ورقة شرح درس كامل لتوصيل المعلومة من الصفر بأعلى وضوح بصري.
+التسلسل المطلوب في blocks (4 إلى 5 بلوكات):
+1) "analogy": تشبيه ذكي من الواقع المغربي (دار، طوموبيل، حانوت، تليفون) يربط الحياة اليومية بالمفهوم.
+2) "flowchart": خطاطة بصرية ("horizontal" بـ 3 أو 4 خانات) تلخص بنية الدرس.
+3) "comparison" أو "formula" أو "concept": القاعدة الأساسية والمقارنة بالدارجة + المصطلح الفرنسي الرسمي.
+4) "practice": تطبيق مباشر بالقلم مع ترك 4 أو 5 سطور فارغة للحل أثناء التصوير.
+5) "callout" ("kind": "trap"): فخ الامتحان المعروف فـ OFPPT / الجامعة.`;
+
+    const promptText = `أنت أستاذ خبير في التسيير والمحاسبة بالمنهج المغربي (OFPPT / FSJES) ومصمم أوراق عمل تعليمية لمنصة "Gestion Bdarija" لتصوير فيديوهات الشرح على الورق (A4).
+
+الموديل الحالي: ${worksheet.moduleCode} — ${worksheet.moduleName} (${worksheet.moduleNameAr})
+${goalInstructions}
+
+قواعد صارمة لجودة الشرح ومنع مشاكل الطباعة:
+- الشرح بالدارجة المغربية الواضحة والمحترفة + المصطلحات الرسمية بالفرنسية كما كتحط فالامتحان.
+- كل عنوان قصير (أقل من 7 كلمات)، وكل نقطة مختصرة (أقل من 14 كلمة) باش تقرا مزيان فـ كاميرا الهاتف وتجي الورقة مهوّية ومرتبة بلا خروج عن الإطار.
+- استعمل التنوع البصري (تشبيه، خطاطة، حساب T، سلسلة حسابية، سؤال خطاف، مساحة للكتابة بالقلم) وعمرك ما تكتب فقرات طويلة مملة.
+- أجب بصيغة Strict JSON فقط بدون أي شرح أو markdown.
+
+البنية والبلوكات المسموحة:
 {
   "theme": "royal_emerald | cobalt_gold | emerald_sky | crimson_navy",
   "fontScale": "video_large",
-  "moduleCode": "M104",
-  "moduleName": "Comptabilité générale 1",
-  "moduleNameAr": "المحاسبة العامة 1",
-  "title": "عنوان الدرس واضح ومختصر",
-  "subtitle": "وصف قصير بالدارجة لهدف الفيديو",
+  "moduleCode": "${worksheet.moduleCode}",
+  "moduleName": "${worksheet.moduleName}",
+  "moduleNameAr": "${worksheet.moduleNameAr}",
+  "title": "عنوان فرنسي / عربي جذاب",
+  "subtitle": "جملة واحدة تشرح هدف الفيديو بالدارجة",
   "tag": "ورقة شرح الفيديو #01",
   "showQr": true,
-  "qrUrl": "https://gestion-bdarija.app/module/M104",
+  "qrUrl": "https://gestion-bdarija.app/module/${worksheet.moduleCode}",
   "footerNote": "@gestionbdarija · الشرح الكامل على المنصة",
   "blocks": [
-    { "type": "concept", "title": "الفكرة الأساسية", "fr": "Définition courte en français", "darija": "شرح مبسط وواضح بالدارجة" },
-    { "type": "formula", "title": "القاعدة الذهبية", "equation": "TOTAL ACTIF = TOTAL PASSIF", "note": "ملاحظة سريعة بالدارجة" },
-    { "type": "steps", "title": "خطوات الفهم", "items": ["الخطوة 1", "الخطوة 2", "الخطوة 3"] },
-    { "type": "table", "title": "جدول تطبيقي", "dir": "ltr", "headers": ["Compte", "Montant"], "rows": [["Capital", "100 000 DH"], ["Banque", ""]] },
-    { "type": "comparison", "title": "مقارنة", "leftTitle": "الجهة 1", "leftItems": ["نقطة أ", "نقطة ب"], "rightTitle": "الجهة 2", "rightItems": ["نقطة ج", "نقطة د"] },
-    { "type": "practice", "title": "تطبيق بالقلم", "prompt": "نص التمرين المختصر", "answerSpaceLines": 5, "spaceStyle": "lined", "solutionHint": "تلميح اختياري" },
-    { "type": "callout", "kind": "trap", "title": "فخ الامتحان", "text": "تنبيه مهم للطالب" },
-    { "type": "vocab", "title": "مصطلحات", "items": [{ "fr": "Patrimoine", "ar": "الذمة المالية" }] }
+    { "type": "analogy", "title": "تخيلها فحياتك اليومية", "realWorld": "مثال واقعي مغربي", "connection": "الربط المباشر بالدرس" },
+    { "type": "flowchart", "title": "الخطاطة السريعة", "direction": "horizontal", "nodes": [{ "label": "المرحلة 1", "sublabel": "تفصيل قصير" }, { "label": "المرحلة 2", "sublabel": "تفصيل قصير" }] },
+    { "type": "t_account", "title": "حساب T", "accountCode": "5141", "accountName": "Banque", "debitLabel": "Débit (+)", "creditLabel": "Crédit (-)", "debitItems": [{ "label": "Opération", "amount": "50 000 DH" }], "creditItems": [{ "label": "Paiement", "amount": "" }], "footerNote": "Solde = .......... DH" },
+    { "type": "calc_cascade", "title": "سلسلة الحساب", "rows": [{ "label": "Brut HT", "operator": "", "value": "100 000 DH" }, { "label": "Remise 10%", "operator": "-", "value": "" }, { "label": "Net Commercial", "operator": "=", "value": "", "isHighlight": true }] },
+    { "type": "quiz_hook", "title": "سؤال 3 ثواني", "question": "نص السؤال؟", "options": ["اختيار A", "اختيار B"], "correctIndex": null, "revealNote": "التصحيح فالشرح" },
+    { "type": "concept", "title": "الفكرة", "fr": "Définition FR", "darija": "شرح بالدارجة" },
+    { "type": "formula", "title": "القاعدة", "equation": "A = B + C", "note": "ملاحظة" },
+    { "type": "steps", "title": "الخطوات", "items": ["خطوة 1", "خطوة 2"] },
+    { "type": "comparison", "title": "مقارنة", "leftTitle": "الجهة 1", "leftItems": ["أ"], "rightTitle": "الجهة 2", "rightItems": ["ب"] },
+    { "type": "table", "title": "جدول", "dir": "ltr", "headers": ["Col 1", "Col 2"], "rows": [["Val", ""]] },
+    { "type": "practice", "title": "تطبيق بالقلم", "prompt": "السؤال", "answerSpaceLines": 4, "spaceStyle": "lined", "solutionHint": "تلميح" },
+    { "type": "callout", "kind": "trap", "title": "فخ الامتحان", "text": "تنبيه مهم" },
+    { "type": "vocab", "title": "مصطلحات", "items": [{ "fr": "Terme", "ar": "المعنى" }] }
   ]
 }
-الموضوع المطلوب: [اكتب الموديل والدرس هنا]`;
+
+الموضوع المطلوب تصميم الورقة عليه: [اكتب عنوان الدرس هنا]`;
+
     try {
       await navigator.clipboard.writeText(promptText);
       setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 2200);
+      setTimeout(() => setCopiedPrompt(false), 2400);
     } catch {
       // Ignore clipboard errors
     }
@@ -455,6 +509,65 @@ export default function AdminWorksheetStudio() {
             { fr: "Actif", ar: "الأصول" },
             { fr: "Passif", ar: "الخصوم" },
           ],
+        };
+        break;
+      case "analogy":
+        newBlock = {
+          id,
+          type: "analogy",
+          title: "تشبيه من الواقع باش تفهم دغيا",
+          realWorld: "مثال بسيط من الحياة اليومية المغربية...",
+          connection: "كيفاش كيرتبط مباشرة بالقاعدة فالدرس والامتحان...",
+        };
+        break;
+      case "flowchart":
+        newBlock = {
+          id,
+          type: "flowchart",
+          title: "خطاطة الشرح السريعة",
+          direction: "horizontal",
+          nodes: [
+            { label: "1. المعطيات", sublabel: "تحديد الفكرة" },
+            { label: "2. التطبيق", sublabel: "القاعدة أو الحساب" },
+            { label: "3. النتيجة", sublabel: "التحقق النهائي" },
+          ],
+        };
+        break;
+      case "t_account":
+        newBlock = {
+          id,
+          type: "t_account",
+          title: "حساب T المحاسبي",
+          accountCode: "5141",
+          accountName: "Banque",
+          debitLabel: "Débit (+ دخلات)",
+          creditLabel: "Crédit (- خرجات)",
+          debitItems: [{ label: "Solde initial", amount: "100 000 DH" }],
+          creditItems: [{ label: "Règlement fournisseur", amount: "" }],
+          footerNote: "Solde = ...................... DH",
+        };
+        break;
+      case "calc_cascade":
+        newBlock = {
+          id,
+          type: "calc_cascade",
+          title: "سلسلة الحساب خطوة بخطوة",
+          rows: [
+            { label: "Montant Brut HT", operator: "", value: "100 000 DH" },
+            { label: "Remise 10%", operator: "-", value: "" },
+            { label: "Net Commercial", operator: "=", value: "", isHighlight: true },
+          ],
+        };
+        break;
+      case "quiz_hook":
+        newBlock = {
+          id,
+          type: "quiz_hook",
+          title: "تحدي 3 ثواني — جاوب قبل ما نكملو!",
+          question: "سؤال قصير كيشد الانتباه فبداية الفيديو...",
+          options: ["الاختيار الأول", "الاختيار الثاني", "الاختيار الثالث"],
+          correctIndex: null,
+          revealNote: "جاوب فذهنك وشوف التصحيح فالشرح 👇",
         };
         break;
     }
@@ -808,14 +921,32 @@ export default function AdminWorksheetStudio() {
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyAiPrompt()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
-                    >
-                      {copiedPrompt ? <Check size={13} /> : <Sparkles size={13} />}
-                      {copiedPrompt ? "تم نسخ البرومبت!" : "نسخ برومبت AI"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        value={promptGoal}
+                        onChange={(e) =>
+                          setPromptGoal(e.target.value as PromptGoalId)
+                        }
+                        aria-label="هدف البرومبت"
+                        className="h-8 max-w-[205px] rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-700 focus:border-blue-600 focus:outline-none"
+                      >
+                        {(Object.keys(PROMPT_GOAL_LABELS) as PromptGoalId[]).map(
+                          (gKey) => (
+                            <option key={gKey} value={gKey}>
+                              {PROMPT_GOAL_LABELS[gKey]}
+                            </option>
+                          )
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyAiPrompt()}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                      >
+                        {copiedPrompt ? <Check size={13} /> : <Sparkles size={13} />}
+                        {copiedPrompt ? "تم نسخ البرومبت!" : "نسخ برومبت AI"}
+                      </button>
+                    </div>
                   </div>
 
                   {editorMode === "json" ? (
@@ -1805,6 +1936,584 @@ export default function AdminWorksheetStudio() {
                                   >
                                     + مصطلح
                                   </button>
+                                </div>
+                              )}
+
+                              {blk.type === "analogy" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "analogy"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان التشبيه"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={blk.realWorld}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "analogy"
+                                          ? { ...b, realWorld: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="المثال من الحياة اليومية..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={blk.connection}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "analogy"
+                                          ? { ...b, connection: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="الرابط بالدرس والامتحان..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "flowchart" && (
+                                <div className="space-y-2">
+                                  <div className="flex gap-2">
+                                    <input
+                                      type="text"
+                                      value={blk.title}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "flowchart"
+                                            ? { ...b, title: e.target.value }
+                                            : b
+                                        )
+                                      }
+                                      placeholder="عنوان الخطاطة"
+                                      className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                    />
+                                    <select
+                                      value={blk.direction}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "flowchart"
+                                            ? {
+                                                ...b,
+                                                direction:
+                                                  e.target.value === "vertical"
+                                                    ? "vertical"
+                                                    : "horizontal",
+                                              }
+                                            : b
+                                        )
+                                      }
+                                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold"
+                                    >
+                                      <option value="horizontal">أفقية (مسار)</option>
+                                      <option value="vertical">عمودية (تدفق)</option>
+                                    </select>
+                                  </div>
+                                  {blk.nodes.map((node, nIdx) => (
+                                    <div key={nIdx} className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={node.label}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "flowchart") return b;
+                                            const nodes = [...b.nodes];
+                                            nodes[nIdx] = {
+                                              ...nodes[nIdx],
+                                              label: e.target.value,
+                                            };
+                                            return { ...b, nodes };
+                                          })
+                                        }
+                                        placeholder="عنوان المرحلة"
+                                        className="h-7 flex-1 rounded border border-slate-200 bg-white px-2 text-xs font-bold"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={node.sublabel ?? ""}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "flowchart") return b;
+                                            const nodes = [...b.nodes];
+                                            nodes[nIdx] = {
+                                              ...nodes[nIdx],
+                                              sublabel: e.target.value,
+                                            };
+                                            return { ...b, nodes };
+                                          })
+                                        }
+                                        placeholder="وصف قصير"
+                                        className="h-7 flex-1 rounded border border-slate-200 bg-white px-2 text-xs"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "flowchart" && b.nodes.length > 1
+                                              ? {
+                                                  ...b,
+                                                  nodes: b.nodes.filter(
+                                                    (_, i2) => i2 !== nIdx
+                                                  ),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-red-500 hover:bg-red-50"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "flowchart"
+                                          ? {
+                                              ...b,
+                                              nodes: [
+                                                ...b.nodes,
+                                                {
+                                                  label: `مرحلة ${b.nodes.length + 1}`,
+                                                  sublabel: "",
+                                                },
+                                              ],
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                  >
+                                    + مرحلة
+                                  </button>
+                                </div>
+                              )}
+
+                              {blk.type === "t_account" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "t_account"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان البلوك"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    <input
+                                      type="text"
+                                      dir="ltr"
+                                      value={blk.accountCode}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "t_account"
+                                            ? { ...b, accountCode: e.target.value }
+                                            : b
+                                        )
+                                      }
+                                      placeholder="5141"
+                                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 font-mono-num text-xs font-bold"
+                                    />
+                                    <input
+                                      type="text"
+                                      dir="ltr"
+                                      value={blk.accountName}
+                                      onChange={(e) =>
+                                        updateBlock(blk.id, (b) =>
+                                          b.type === "t_account"
+                                            ? { ...b, accountName: e.target.value }
+                                            : b
+                                        )
+                                      }
+                                      placeholder="Banque"
+                                      className="col-span-2 h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold"
+                                    />
+                                  </div>
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <div className="space-y-1 rounded-lg border border-emerald-200 bg-white p-2">
+                                      <input
+                                        type="text"
+                                        value={blk.debitLabel ?? "Débit (+)"}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "t_account"
+                                              ? { ...b, debitLabel: e.target.value }
+                                              : b
+                                          )
+                                        }
+                                        className="h-7 w-full rounded border border-emerald-200 bg-emerald-50/40 px-2 text-[11px] font-bold"
+                                      />
+                                      {blk.debitItems.map((d, dIdx) => (
+                                        <div key={dIdx} className="flex gap-1">
+                                          <input
+                                            type="text"
+                                            dir="ltr"
+                                            value={d.label}
+                                            onChange={(e) =>
+                                              updateBlock(blk.id, (b) => {
+                                                if (b.type !== "t_account") return b;
+                                                const debitItems = [...b.debitItems];
+                                                debitItems[dIdx] = {
+                                                  ...debitItems[dIdx],
+                                                  label: e.target.value,
+                                                };
+                                                return { ...b, debitItems };
+                                              })
+                                            }
+                                            placeholder="Libellé"
+                                            className="h-7 min-w-0 flex-1 rounded border border-slate-200 px-1.5 text-[11px]"
+                                          />
+                                          <input
+                                            type="text"
+                                            dir="ltr"
+                                            value={d.amount}
+                                            onChange={(e) =>
+                                              updateBlock(blk.id, (b) => {
+                                                if (b.type !== "t_account") return b;
+                                                const debitItems = [...b.debitItems];
+                                                debitItems[dIdx] = {
+                                                  ...debitItems[dIdx],
+                                                  amount: e.target.value,
+                                                };
+                                                return { ...b, debitItems };
+                                              })
+                                            }
+                                            placeholder="فارغ للحل"
+                                            className="h-7 w-20 rounded border border-slate-200 px-1.5 font-mono-num text-[11px]"
+                                          />
+                                        </div>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "t_account"
+                                              ? {
+                                                  ...b,
+                                                  debitItems: [
+                                                    ...b.debitItems,
+                                                    { label: "Opération", amount: "" },
+                                                  ],
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50"
+                                      >
+                                        + Débit
+                                      </button>
+                                    </div>
+                                    <div className="space-y-1 rounded-lg border border-blue-200 bg-white p-2">
+                                      <input
+                                        type="text"
+                                        value={blk.creditLabel ?? "Crédit (-)"}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "t_account"
+                                              ? { ...b, creditLabel: e.target.value }
+                                              : b
+                                          )
+                                        }
+                                        className="h-7 w-full rounded border border-blue-200 bg-blue-50/40 px-2 text-[11px] font-bold"
+                                      />
+                                      {blk.creditItems.map((c, cIdx) => (
+                                        <div key={cIdx} className="flex gap-1">
+                                          <input
+                                            type="text"
+                                            dir="ltr"
+                                            value={c.label}
+                                            onChange={(e) =>
+                                              updateBlock(blk.id, (b) => {
+                                                if (b.type !== "t_account") return b;
+                                                const creditItems = [...b.creditItems];
+                                                creditItems[cIdx] = {
+                                                  ...creditItems[cIdx],
+                                                  label: e.target.value,
+                                                };
+                                                return { ...b, creditItems };
+                                              })
+                                            }
+                                            placeholder="Libellé"
+                                            className="h-7 min-w-0 flex-1 rounded border border-slate-200 px-1.5 text-[11px]"
+                                          />
+                                          <input
+                                            type="text"
+                                            dir="ltr"
+                                            value={c.amount}
+                                            onChange={(e) =>
+                                              updateBlock(blk.id, (b) => {
+                                                if (b.type !== "t_account") return b;
+                                                const creditItems = [...b.creditItems];
+                                                creditItems[cIdx] = {
+                                                  ...creditItems[cIdx],
+                                                  amount: e.target.value,
+                                                };
+                                                return { ...b, creditItems };
+                                              })
+                                            }
+                                            placeholder="فارغ للحل"
+                                            className="h-7 w-20 rounded border border-slate-200 px-1.5 font-mono-num text-[11px]"
+                                          />
+                                        </div>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "t_account"
+                                              ? {
+                                                  ...b,
+                                                  creditItems: [
+                                                    ...b.creditItems,
+                                                    { label: "Opération", amount: "" },
+                                                  ],
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="rounded border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50"
+                                      >
+                                        + Crédit
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    dir="ltr"
+                                    value={blk.footerNote ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "t_account"
+                                          ? { ...b, footerNote: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="Solde final = ............ DH (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 font-mono-num text-xs"
+                                  />
+                                </div>
+                              )}
+
+                              {blk.type === "calc_cascade" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "calc_cascade"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان سلسلة الحساب"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  {blk.rows.map((r, rIdx) => (
+                                    <div key={rIdx} className="flex items-center gap-1">
+                                      <select
+                                        value={r.operator ?? ""}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "calc_cascade") return b;
+                                            const rows = [...b.rows];
+                                            rows[rIdx] = {
+                                              ...rows[rIdx],
+                                              operator: e.target.value as
+                                                | "+"
+                                                | "-"
+                                                | "×"
+                                                | "="
+                                                | "",
+                                            };
+                                            return { ...b, rows };
+                                          })
+                                        }
+                                        className="h-7 w-12 rounded border border-slate-200 bg-white px-1 font-mono-num text-xs font-bold"
+                                      >
+                                        <option value="">•</option>
+                                        <option value="+">+</option>
+                                        <option value="-">-</option>
+                                        <option value="×">×</option>
+                                        <option value="=">=</option>
+                                      </select>
+                                      <input
+                                        type="text"
+                                        value={r.label}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "calc_cascade") return b;
+                                            const rows = [...b.rows];
+                                            rows[rIdx] = {
+                                              ...rows[rIdx],
+                                              label: e.target.value,
+                                            };
+                                            return { ...b, rows };
+                                          })
+                                        }
+                                        placeholder="العنصر"
+                                        className="h-7 min-w-0 flex-1 rounded border border-slate-200 bg-white px-2 text-xs"
+                                      />
+                                      <input
+                                        type="text"
+                                        dir="ltr"
+                                        value={r.value}
+                                        onChange={(e) =>
+                                          updateBlock(blk.id, (b) => {
+                                            if (b.type !== "calc_cascade") return b;
+                                            const rows = [...b.rows];
+                                            rows[rIdx] = {
+                                              ...rows[rIdx],
+                                              value: e.target.value,
+                                            };
+                                            return { ...b, rows };
+                                          })
+                                        }
+                                        placeholder="فارغ للحل"
+                                        className="h-7 w-24 rounded border border-slate-200 bg-white px-2 font-mono-num text-xs"
+                                      />
+                                      <label
+                                        title="تمييز النتيجة"
+                                        className="flex h-7 items-center gap-1 rounded border border-slate-200 bg-white px-1.5 text-[10px] font-bold text-slate-600"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(r.isHighlight)}
+                                          onChange={(e) =>
+                                            updateBlock(blk.id, (b) => {
+                                              if (b.type !== "calc_cascade") return b;
+                                              const rows = [...b.rows];
+                                              rows[rIdx] = {
+                                                ...rows[rIdx],
+                                                isHighlight: e.target.checked,
+                                              };
+                                              return { ...b, rows };
+                                            })
+                                          }
+                                        />
+                                        نتيجة
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(blk.id, (b) =>
+                                            b.type === "calc_cascade" && b.rows.length > 1
+                                              ? {
+                                                  ...b,
+                                                  rows: b.rows.filter(
+                                                    (_, i2) => i2 !== rIdx
+                                                  ),
+                                                }
+                                              : b
+                                          )
+                                        }
+                                        className="flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-red-500 hover:bg-red-50"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "calc_cascade"
+                                          ? {
+                                              ...b,
+                                              rows: [
+                                                ...b.rows,
+                                                {
+                                                  label: "عنصر جديد",
+                                                  operator: "+",
+                                                  value: "",
+                                                  isHighlight: false,
+                                                },
+                                              ],
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                  >
+                                    + سطر حسابي
+                                  </button>
+                                </div>
+                              )}
+
+                              {blk.type === "quiz_hook" && (
+                                <div className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={blk.title ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "quiz_hook"
+                                          ? { ...b, title: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="عنوان التحدي"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold"
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    value={blk.question}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "quiz_hook"
+                                          ? { ...b, question: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="نص السؤال..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                  />
+                                  <textarea
+                                    rows={3}
+                                    value={blk.options.join("\n")}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "quiz_hook"
+                                          ? {
+                                              ...b,
+                                              options: e.target.value.split("\n"),
+                                            }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="كل اختيار في سطر..."
+                                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={blk.revealNote ?? ""}
+                                    onChange={(e) =>
+                                      updateBlock(blk.id, (b) =>
+                                        b.type === "quiz_hook"
+                                          ? { ...b, revealNote: e.target.value }
+                                          : b
+                                      )
+                                    }
+                                    placeholder="ملاحظة أسفل السؤال (اختياري)"
+                                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                                  />
                                 </div>
                               )}
                             </div>
