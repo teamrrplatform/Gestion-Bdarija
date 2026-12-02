@@ -29,51 +29,102 @@ import {
   peekPlatformAccessSettingsCache,
 } from "../lib/supabase";
 
-const HERO_JOURNEY_STEPS = [
+type JourneyAction = "modules" | "cohorts" | "meet";
+
+interface HeroJourneyStep {
+  id: string;
+  num: string;
+  kicker: string;
+  title: string;
+  caption: string;
+  summary: string;
+  actionLabel?: string;
+  actionType?: JourneyAction;
+  icon: typeof HelpCircle;
+  nodeStyle: string;
+  kickerStyle: string;
+  cardStyle: string;
+  titleStyle: string;
+}
+
+const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
   {
     id: "problem",
     num: "01",
+    kicker: "نقطة البداية",
     title: "قلة المصادر؟",
     caption: "صعوبة الفهم بوحدك",
+    summary:
+      "ملخصات مبعثرة وشروحات معقدة بالفرنسية كتخليك تحفظ بلا ما تفهم الأساس.",
     icon: HelpCircle,
-    iconStyle: "bg-rose-50 text-rose-600 ring-1 ring-rose-200/80",
+    nodeStyle: "bg-rose-50 text-rose-600 ring-1 ring-rose-200",
+    kickerStyle: "text-rose-600",
+    cardStyle: "border-slate-200/90 bg-white",
     titleStyle: "text-slate-900",
   },
   {
     id: "lessons",
     num: "02",
+    kicker: "المنهجية",
     title: "دروس مفصّلة ليك",
     caption: "بالدارجة + تمارين",
+    summary:
+      "دروس مرتبة بالدارجة مع المصطلحات الرسمية، أمثلة تطبيقية وتمارين محلولة.",
+    actionLabel: "تصفح الموديلات",
+    actionType: "modules",
     icon: BookOpen,
-    iconStyle: "bg-blue-50 text-blue-600 ring-1 ring-blue-200/80",
+    nodeStyle: "bg-blue-50 text-blue-600 ring-1 ring-blue-200",
+    kickerStyle: "text-blue-600",
+    cardStyle: "border-slate-200/90 bg-white",
     titleStyle: "text-slate-900",
   },
   {
     id: "cohorts",
     num: "03",
+    kicker: "المرافقة",
     title: "مجموعات مراجعة",
     caption: "فوج 5 متدربين",
+    summary:
+      "أفواج صغيرة للتفاعل المباشر وتصحيح التمارين فـ حصص Google Meet بلا خجل.",
+    actionLabel: "اكتشف الأفواج",
+    actionType: "cohorts",
     icon: Users,
-    iconStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80",
+    nodeStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+    kickerStyle: "text-emerald-700",
+    cardStyle: "border-slate-200/90 bg-white",
     titleStyle: "text-slate-900",
   },
   {
     id: "languages",
     num: "04",
+    kicker: "التواصل المهني",
     title: "تعلّم اللغات",
     caption: "فرنسية + إنجليزية",
+    summary:
+      "مواكبة فـ لغة المقاولة، كتابة الإيميلات، والتحضير لـ مقابلات الشغل بثقة.",
+    actionLabel: "حصص اللغات",
+    actionType: "meet",
     icon: Languages,
-    iconStyle: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80",
+    nodeStyle: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
+    kickerStyle: "text-amber-700",
+    cardStyle: "border-slate-200/90 bg-white",
     titleStyle: "text-slate-900",
   },
   {
     id: "goal",
     num: "05",
+    kicker: "النتيجة",
     title: "وصلتي لهدفك!",
     caption: "تفوّق وثقة فالشغل",
+    summary:
+      "نقط مشرّفة فـ OFPPT والجامعة، وفهم عملي كيفتح ليك أبواب سوق الشغل.",
     icon: Trophy,
-    iconStyle: "bg-gradient-to-br from-emerald-600 to-amber-500 text-white shadow-sm",
-    titleStyle: "text-emerald-800",
+    nodeStyle:
+      "bg-gradient-to-br from-emerald-600 to-blue-600 text-white shadow-sm",
+    kickerStyle: "text-emerald-700",
+    cardStyle:
+      "border-emerald-300/80 bg-gradient-to-b from-emerald-50/60 via-white to-white",
+    titleStyle: "text-emerald-900",
   },
 ];
 
@@ -165,28 +216,28 @@ export default function Home() {
             className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-72 max-w-4xl bg-gradient-to-b from-blue-200/30 via-emerald-100/20 to-transparent blur-3xl"
           />
 
-          <div className="relative mx-auto flex h-full max-w-5xl flex-col justify-center px-4 py-12 text-center sm:px-6 sm:py-16">
-            <p className="animate-hero-in text-xs font-extrabold tracking-wide text-blue-700 sm:text-sm">
-              منصة التسيير والمحاسبة بالدارجة · التكوين المهني والجامعة
-            </p>
-
+          <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-center px-4 py-10 text-center sm:px-6 sm:py-14">
             <h1
-              style={{ animationDelay: "60ms" }}
-              className="animate-hero-in mx-auto mt-3 max-w-3xl text-balance text-3xl font-black leading-[1.18] text-slate-950 sm:text-5xl"
+              dir="ltr"
+              className="animate-hero-in mx-auto max-w-4xl text-balance text-3xl font-black leading-[1.15] tracking-tight text-slate-950 sm:text-5xl"
             >
-              Gestion Des Entreprises{" "}
-              <span className="bg-gradient-to-l from-blue-600 to-emerald-600 bg-clip-text text-transparent">
-                بالدارجة وبكل بساطة
-              </span>
+              Gestion <span className="text-blue-600">Bdarija</span>
             </h1>
+
+            <p
+              style={{ animationDelay: "110ms" }}
+              className="animate-hero-in mx-auto mt-3 max-w-2xl text-sm font-semibold leading-relaxed text-slate-600 sm:text-base"
+            >
+              كلشي اللي كتحتاجو باش تفهم التسيير، المحاسبة واللغات بوضوح — من الدرس اللول حتى النجاح فـ الامتحان وسوق الشغل.
+            </p>
 
             <div
               style={{ animationDelay: "150ms" }}
-              className="animate-hero-in mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
+              className="animate-hero-in mx-auto mt-6 grid w-full max-w-md grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
             >
               <Link
                 to="/modules"
-                className="group inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
+                className="group col-span-2 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
               >
                 <span>ابدأ دابا</span>
                 <ArrowLeft
@@ -198,7 +249,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsCohortsModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 active:scale-[0.98] whitespace-nowrap sm:px-5"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <Users size={16} className="shrink-0 text-blue-600" />
                 <span>أفواج 5 متدربين</span>
@@ -207,7 +258,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsMeetModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-4 py-2.5 text-sm font-bold text-amber-300 shadow-xs transition-colors duration-200 hover:border-amber-300 hover:bg-slate-800 active:scale-[0.98] whitespace-nowrap sm:px-5"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-amber-300 shadow-xs transition-colors duration-200 hover:border-amber-300 hover:bg-slate-800 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <Video size={16} className="shrink-0 text-blue-400" />
                 <span>حصص Google Meet</span>
@@ -216,24 +267,38 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsContentModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] whitespace-nowrap sm:px-5"
+                className="col-span-2 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <BookOpen size={16} className="shrink-0 text-emerald-600" />
                 <span>محتوى المنصة</span>
               </button>
             </div>
 
-            {/* VISUAL JOURNEY SCHEMATIC (Problem -> Lessons -> Cohorts -> Languages -> Goal) */}
-            <div
-              aria-label="خطاطة مسار التعلم فـ المنصة"
+            {/* LEARNING ROADMAP & PLATFORM SUMMARY (Mobile Vertical Timeline -> Desktop 5-Step Flow) */}
+            <section
+              aria-label="خارطة التعلم وملخص المنصة"
               style={{ animationDelay: "200ms" }}
-              className="animate-hero-in mx-auto mt-10 w-full rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-5 shadow-xs sm:px-6 sm:py-6"
+              className="animate-hero-in mx-auto mt-10 w-full text-right"
             >
-              <div className="relative flex flex-col items-stretch gap-2.5 md:flex-row md:items-start md:justify-between md:gap-1">
-                {/* Desktop connecting track behind icons */}
+              <div className="mb-5 flex flex-col items-start justify-between gap-1 border-b border-slate-200/80 pb-3.5 sm:flex-row sm:items-end sm:gap-4">
+                <div>
+                  <p className="text-[11px] font-extrabold tracking-wide text-blue-700 sm:text-xs">
+                    خارطة التعلم فـ المنصة · ملخص شامل فـ 5 خطوات
+                  </p>
+                  <h2 className="mt-1 text-lg font-black text-slate-950 sm:text-xl">
+                    من الحيرة بوحدك حتى التفوق فـ الامتحان وسوق الشغل
+                  </h2>
+                </div>
+                <p className="text-xs font-semibold text-slate-500">
+                  مسار واضح كيمشي معاك خطوة بخطوة
+                </p>
+              </div>
+
+              {/* Mobile & Tablet Vertical Roadmap (< lg) */}
+              <div className="relative space-y-3 lg:hidden">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-[22px] right-12 left-12 hidden h-px bg-gradient-to-l from-rose-200 via-blue-200 to-emerald-300 md:block"
+                  className="pointer-events-none absolute top-6 bottom-6 right-[21px] w-px bg-gradient-to-b from-rose-200 via-blue-200 to-emerald-400"
                 />
 
                 {HERO_JOURNEY_STEPS.map((step, index) => {
@@ -242,38 +307,169 @@ export default function Home() {
                   return (
                     <div
                       key={step.id}
-                      className="relative flex flex-col items-center gap-2 md:flex-1 md:flex-row md:items-start md:gap-1"
+                      className="relative flex items-stretch gap-3"
                     >
-                      <div className="group flex w-full items-center gap-3 rounded-xl px-1 py-0.5 text-right transition-transform duration-200 hover:-translate-y-0.5 md:flex-col md:items-center md:gap-2.5 md:text-center">
+                      <div className="relative z-10 flex shrink-0 flex-col items-center pt-3">
                         <span
-                          className={`relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${step.iconStyle}`}
+                          className={`flex h-11 w-11 items-center justify-center rounded-xl ${step.nodeStyle}`}
                         >
                           <StepIcon size={20} />
                         </span>
-                        <div className="min-w-0">
-                          <p className={`text-xs font-black sm:text-sm ${step.titleStyle}`}>
-                            {step.title}
-                          </p>
-                          <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                            {step.caption}
-                          </p>
-                        </div>
+                        {!isLast && (
+                          <ArrowDown
+                            size={13}
+                            aria-hidden="true"
+                            className="mt-1.5 text-slate-300"
+                          />
+                        )}
                       </div>
 
-                      {!isLast && (
-                        <div
-                          aria-hidden="true"
-                          className="flex shrink-0 items-center justify-center text-slate-300 md:mt-3.5 md:px-1"
-                        >
-                          <ArrowDown size={15} className="md:hidden" />
-                          <ArrowLeft size={15} className="hidden md:block" />
+                      <div
+                        className={`flex-1 rounded-2xl border p-4 shadow-2xs ${step.cardStyle}`}
+                      >
+                        <div className="flex items-center gap-2 text-[11px] font-extrabold">
+                          <span className={`font-mono-num tabular-nums ${step.kickerStyle}`}>
+                            {step.num}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span className={step.kickerStyle}>{step.kicker}</span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span className="font-bold text-slate-500">
+                            {step.caption}
+                          </span>
                         </div>
-                      )}
+
+                        <h3 className={`mt-1 text-base font-black ${step.titleStyle}`}>
+                          {step.title}
+                        </h3>
+
+                        <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">
+                          {step.summary}
+                        </p>
+
+                        {step.actionLabel && step.actionType === "modules" && (
+                          <Link
+                            to="/modules"
+                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-blue-700 hover:underline"
+                          >
+                            <span>{step.actionLabel}</span>
+                            <ArrowLeft size={14} />
+                          </Link>
+                        )}
+                        {step.actionLabel && step.actionType === "cohorts" && (
+                          <button
+                            type="button"
+                            onClick={() => setIsCohortsModalOpen(true)}
+                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-emerald-700 hover:underline"
+                          >
+                            <span>{step.actionLabel}</span>
+                            <ArrowLeft size={14} />
+                          </button>
+                        )}
+                        {step.actionLabel && step.actionType === "meet" && (
+                          <button
+                            type="button"
+                            onClick={() => setIsMeetModalOpen(true)}
+                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-amber-700 hover:underline"
+                          >
+                            <span>{step.actionLabel}</span>
+                            <ArrowLeft size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+
+              {/* Desktop 5-Column Connected Roadmap (>= lg) */}
+              <div className="relative hidden lg:block">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[22px] right-12 left-12 h-px bg-gradient-to-l from-rose-200 via-blue-200 to-emerald-400"
+                />
+
+                <div className="grid grid-cols-5 items-stretch gap-3.5">
+                  {HERO_JOURNEY_STEPS.map((step) => {
+                    const StepIcon = step.icon;
+                    return (
+                      <div
+                        key={step.id}
+                        className="relative flex flex-col items-center text-right"
+                      >
+                        <div className="relative z-10 mb-3 flex items-center justify-center">
+                          <span
+                            className={`flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-200 hover:scale-105 ${step.nodeStyle}`}
+                          >
+                            <StepIcon size={20} />
+                          </span>
+                        </div>
+
+                        <div
+                          className={`flex w-full flex-1 flex-col justify-between rounded-2xl border p-4 shadow-2xs transition-colors duration-200 hover:border-blue-300 ${step.cardStyle}`}
+                        >
+                          <div>
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
+                              <span className={`font-mono-num tabular-nums ${step.kickerStyle}`}>
+                                {step.num}
+                              </span>
+                              <span aria-hidden="true" className="text-slate-300">
+                                ·
+                              </span>
+                              <span className={step.kickerStyle}>{step.kicker}</span>
+                            </div>
+
+                            <h3 className={`mt-1.5 text-sm font-black ${step.titleStyle}`}>
+                              {step.title}
+                            </h3>
+                            <p className="mt-0.5 text-[11.5px] font-bold text-slate-500">
+                              {step.caption}
+                            </p>
+                            <p className="mt-2 text-xs font-medium leading-relaxed text-slate-600">
+                              {step.summary}
+                            </p>
+                          </div>
+
+                          {step.actionLabel && step.actionType === "modules" && (
+                            <Link
+                              to="/modules"
+                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-blue-700 hover:underline"
+                            >
+                              <span>{step.actionLabel}</span>
+                              <ArrowLeft size={13} />
+                            </Link>
+                          )}
+                          {step.actionLabel && step.actionType === "cohorts" && (
+                            <button
+                              type="button"
+                              onClick={() => setIsCohortsModalOpen(true)}
+                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-emerald-700 hover:underline"
+                            >
+                              <span>{step.actionLabel}</span>
+                              <ArrowLeft size={13} />
+                            </button>
+                          )}
+                          {step.actionLabel && step.actionType === "meet" && (
+                            <button
+                              type="button"
+                              onClick={() => setIsMeetModalOpen(true)}
+                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-amber-700 hover:underline"
+                            >
+                              <span>{step.actionLabel}</span>
+                              <ArrowLeft size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
           </div>
         </section>
       </main>
