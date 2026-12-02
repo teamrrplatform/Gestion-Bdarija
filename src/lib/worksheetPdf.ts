@@ -829,16 +829,16 @@ function renderFirstPageHeaderHtml(
       is2080 ? palette.primaryDark : palette.primaryBorder
     }; border-radius: 12px; background-color: ${
     is2080 ? "#FFFFFF" : palette.primarySoft
-  }; padding: 13px 15px; margin-bottom: ${m.blockGap}px; overflow: hidden;">
+  }; padding: 0; margin-bottom: ${m.blockGap}px; overflow: hidden;">
       ${
         is2080
-          ? `<div style="background-color: ${palette.primaryDark}; color: #FFFFFF; margin: -13px -15px 11px -15px; padding: 5px 14px;">
+          ? `<div style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 5px 14px;">
               <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
                 <tr>
-                  <td dir="ltr" style="text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; font-weight: 700; color: #E2E8F0; letter-spacing: 0.6px;">
+                  <td dir="ltr" style="text-align: left; font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; font-weight: 700; color: #E2E8F0; letter-spacing: 0.6px; line-height: 1.3;">
                     GESTION BDARIJA · WORKSHEET 2080 · ${escapeHtml(data.moduleCode || "M104")}
                   </td>
-                  <td style="text-align: right; font-size: 10px; font-weight: 800; color: #FDE68A;">
+                  <td style="text-align: right; font-size: 10px; font-weight: 800; color: #FDE68A; line-height: 1.3;">
                     ورقة الفهم البصري المباشر
                   </td>
                 </tr>
@@ -846,66 +846,68 @@ function renderFirstPageHeaderHtml(
             </div>`
           : ""
       }
-      <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
-        <tr>
-          <td style="width: 78px; vertical-align: middle; padding-left: 14px;">
-            ${renderLogoSvg(palette, 64)}
-          </td>
-          <td style="vertical-align: middle; text-align: right;">
-            <div style="margin-bottom: 5px;">
-              <span dir="ltr" style="display: inline-block; font-size: 16px; font-weight: 900; color: ${palette.primaryDark}; letter-spacing: -0.2px; vertical-align: middle;">
-                Gestion <span style="color: ${palette.secondary};">Bdarija</span>
-              </span>
-              <span style="margin: 0 7px; color: #94A3B8; font-weight: 700;">|</span>
-              <span dir="ltr" style="display: inline-block; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 6px; vertical-align: middle;">
-                ${escapeHtml(data.moduleCode || "M104")}
-              </span>
+      <div style="padding: 12px 15px;">
+        <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+          <tr>
+            <td style="width: 78px; vertical-align: middle; padding-left: 14px;">
+              ${renderLogoSvg(palette, 64)}
+            </td>
+            <td style="vertical-align: middle; text-align: right;">
+              <div style="margin-bottom: 5px; line-height: 1.35;">
+                <span dir="ltr" style="display: inline-block; font-size: 16px; font-weight: 900; color: ${palette.primaryDark}; letter-spacing: -0.2px; vertical-align: middle; line-height: 1.25;">
+                  Gestion <span style="color: ${palette.secondary};">Bdarija</span>
+                </span>
+                <span style="margin: 0 7px; color: #94A3B8; font-weight: 700;">|</span>
+                <span dir="ltr" style="display: inline-block; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; padding: 3px 9px; line-height: 1.25; border-radius: 6px; vertical-align: middle;">
+                  ${escapeHtml(data.moduleCode || "M104")}
+                </span>
+                ${
+                  data.moduleName || data.moduleNameAr
+                    ? `<span style="font-size: 12.5px; font-weight: 800; color: #0F172A; margin-right: 6px; vertical-align: middle;">
+                        ${escapeHtml(data.moduleNameAr || data.moduleName)}
+                      </span>`
+                    : ""
+                }
+              </div>
+              <div dir="${titleDir}" style="font-size: ${m.titleSize}px; font-weight: 900; line-height: 1.32; color: #0F172A; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
+                ${escapeHtml(data.title || "عنوان ورقة الشرح")}
+              </div>
               ${
-                data.moduleName || data.moduleNameAr
-                  ? `<span style="font-size: 12.5px; font-weight: 800; color: #0F172A; margin-right: 6px; vertical-align: middle;">
-                      ${escapeHtml(data.moduleNameAr || data.moduleName)}
-                    </span>`
+                data.subtitle
+                  ? `<div dir="rtl" style="font-size: ${m.subtitleSize}px; font-weight: 600; line-height: 1.55; color: #334155; margin-top: 4px; word-break: break-word; overflow-wrap: anywhere;">
+                      ${formatText(data.subtitle)}
+                    </div>`
                   : ""
               }
-            </div>
-            <div dir="${titleDir}" style="font-size: ${m.titleSize}px; font-weight: 900; line-height: 1.32; color: #0F172A; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
-              ${escapeHtml(data.title || "عنوان ورقة الشرح")}
-            </div>
+            </td>
             ${
-              data.subtitle
-                ? `<div dir="rtl" style="font-size: ${m.subtitleSize}px; font-weight: 600; line-height: 1.55; color: #334155; margin-top: 4px; word-break: break-word; overflow-wrap: anywhere;">
-                    ${formatText(data.subtitle)}
-                  </div>`
+              data.tag.trim()
+                ? `<td style="width: 128px; vertical-align: top; text-align: left;">
+                    <div style="display: inline-block; background-color: ${
+                      is2080 ? palette.secondarySoft : "#FFFFFF"
+                    }; border: 2px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 900; text-align: center; line-height: 1.35; word-break: break-word;">
+                      ${escapeHtml(data.tag)}
+                    </div>
+                    ${
+                      data.moduleName && data.moduleNameAr
+                        ? `<div dir="ltr" style="margin-top: 6px; font-size: 10px; font-weight: 700; color: #475569; text-align: left; word-break: break-word; line-height: 1.35;">
+                            ${escapeHtml(data.moduleName)}
+                          </div>`
+                        : ""
+                    }
+                  </td>`
                 : ""
             }
-          </td>
-          ${
-            data.tag.trim()
-              ? `<td style="width: 128px; vertical-align: top; text-align: left;">
-                  <div style="display: inline-block; background-color: ${
-                    is2080 ? palette.secondarySoft : "#FFFFFF"
-                  }; border: 2px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 900; text-align: center; line-height: 1.4; word-break: break-word;">
-                    ${escapeHtml(data.tag)}
-                  </div>
-                  ${
-                    data.moduleName && data.moduleNameAr
-                      ? `<div dir="ltr" style="margin-top: 6px; font-size: 10px; font-weight: 700; color: #475569; text-align: left; word-break: break-word;">
-                          ${escapeHtml(data.moduleName)}
-                        </div>`
-                      : ""
-                  }
-                </td>`
-              : ""
-          }
-        </tr>
-      </table>
-      ${
-        roadmap
-          ? `<div dir="rtl" style="margin-top: 10px; border-radius: 8px; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; padding: 6px 11px; font-size: ${m.smallSize}px; font-weight: 800; color: ${palette.primaryDark}; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
-              <span style="color: ${palette.secondary}; font-weight: 900; margin-left: 6px;">مسار الشرح:</span>${escapeHtml(roadmap)}
-            </div>`
-          : ""
-      }
+          </tr>
+        </table>
+        ${
+          roadmap
+            ? `<div dir="rtl" style="margin-top: 10px; border-radius: 8px; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; padding: 6px 11px; font-size: ${m.smallSize}px; font-weight: 800; line-height: 1.45; color: ${palette.primaryDark}; text-align: right; word-break: break-word; overflow-wrap: anywhere;">
+                <span style="color: ${palette.secondary}; font-weight: 900; margin-left: 6px;">مسار الشرح:</span>${escapeHtml(roadmap)}
+              </div>`
+            : ""
+        }
+      </div>
     </div>
   `;
 }
@@ -956,14 +958,14 @@ function renderFooterHtml(
 ): string {
   const showQrOnPage = data.showQr && qrDataUrl && pageNumber === totalPages;
   return `
-    <div style="border-top: 2px solid ${palette.primaryBorder}; padding-top: 9px; margin-top: auto;">
+    <div style="border-top: 2px solid ${palette.primaryBorder}; padding-top: 9px;">
       <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
         <tr>
           <td style="vertical-align: middle; text-align: right;">
-            <div style="font-size: 11.5px; font-weight: 800; color: ${palette.primaryDark}; word-break: break-word;">
+            <div style="font-size: 11.5px; font-weight: 800; line-height: 1.35; color: ${palette.primaryDark}; word-break: break-word;">
               ${escapeHtml(data.footerNote || "@gestionbdarija · Gestion Bdarija")}
             </div>
-            <div style="font-size: 10.5px; font-weight: 700; color: #64748B; margin-top: 2px;">
+            <div style="font-size: 10.5px; font-weight: 700; line-height: 1.35; color: #64748B; margin-top: 2px;">
               <span dir="ltr" style="font-family: 'IBM Plex Mono', monospace; color: ${palette.primary};">${escapeHtml(
                 data.moduleCode
               )}</span>
@@ -978,7 +980,7 @@ function renderFooterHtml(
             <table dir="ltr" style="border-collapse: collapse; margin-right: auto;">
               <tr>
                 <td style="vertical-align: middle; padding-right: ${showQrOnPage ? "10px" : "0"};">
-                  <div style="display: inline-block; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; border-radius: 6px; padding: 4px 10px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 700; color: ${palette.primaryDark};">
+                  <div style="display: inline-block; background-color: ${palette.primarySoft}; border: 1.5px solid ${palette.primaryBorder}; border-radius: 6px; padding: 5px 10px; line-height: 1.25; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 700; color: ${palette.primaryDark};">
                     ${pageNumber} / ${totalPages}
                   </div>
                 </td>
@@ -1071,8 +1073,8 @@ function renderBlockHtml(
           <td style="width: 40px; padding: ${m.cellPadY}px 10px ${m.cellPadY}px 4px; vertical-align: top; text-align: center; border-bottom: ${
             idx === items.length - 1 ? "none" : "1px solid #E2E8F0"
           };">
-            <div dir="ltr" style="width: 24px; height: 24px; line-height: 24px; margin: 1px auto 0; border-radius: 6px; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; text-align: center;">
-              ${idx + 1}
+            <div dir="ltr" style="display: table; width: 24px; height: 24px; margin: 1px auto 0; border-radius: 6px; background-color: ${palette.primary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 700; text-align: center;">
+              <span style="display: table-cell; vertical-align: middle; text-align: center; line-height: 1.1;">${idx + 1}</span>
             </div>
           </td>
           <td style="padding: ${m.cellPadY}px 6px ${m.cellPadY}px 14px; vertical-align: middle; font-size: ${m.bodySize}px; font-weight: 600; line-height: 1.68; color: #0F172A; text-align: right; border-bottom: ${
@@ -1274,8 +1276,8 @@ function renderBlockHtml(
         <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
           <tr>
             <td style="width: 34px; vertical-align: top; padding-left: 10px;">
-              <div dir="ltr" style="width: 26px; height: 26px; line-height: 26px; border-radius: 7px; background-color: ${badgeBg}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 900; text-align: center;">
-                ${isTrap ? "!" : "★"}
+              <div dir="ltr" style="display: table; width: 26px; height: 26px; border-radius: 7px; background-color: ${badgeBg}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 900; text-align: center;">
+                <span style="display: table-cell; vertical-align: middle; text-align: center; line-height: 1.1;">${isTrap ? "!" : "★"}</span>
               </div>
             </td>
             <td style="vertical-align: middle; text-align: right;">
@@ -1380,36 +1382,34 @@ function renderBlockHtml(
         <div style="background-color: ${palette.primarySoft}; border-bottom: 1.5px solid ${palette.primaryBorder}; padding: 7px 14px; font-size: ${m.blockTitleSize}px; font-weight: 900; color: ${palette.primaryDark}; text-align: right; ${wrapStyle}">
           ${escapeHtml(block.title || "خطاطة الشرح")}
         </div>
-        <div style="padding: 10px 10px;">
-          <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+        <div style="padding: 8px 8px;">
+          <table dir="rtl" style="width: 100%; border-collapse: separate; border-spacing: 5px 0; table-layout: fixed;">
             <tr>
               ${safeNodes
                 .map((node, idx) => {
                   const isLast = idx === safeNodes.length - 1;
                   return `
-                    <td style="vertical-align: stretch; padding: 0 3px;">
-                      <div style="height: 100%; border: 1.5px solid ${
-                        isLast ? palette.secondaryBorder : palette.primaryBorder
-                      }; background-color: ${
-                        isLast ? palette.secondarySoft : palette.primarySoft
-                      }; border-radius: 8px; padding: 9px 7px; text-align: center;">
-                        <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 900; color: ${
-                          isLast ? palette.secondary : palette.primaryDark
-                        }; line-height: 1.35; ${wrapStyle}">
-                          ${escapeHtml(node.label)}
-                        </div>
-                        ${
-                          node.sublabel
-                            ? `<div style="font-size: ${m.smallSize - 0.5}px; font-weight: 700; color: #334155; margin-top: 4px; line-height: 1.4; ${wrapStyle}">
-                                ${escapeHtml(node.sublabel)}
-                              </div>`
-                            : ""
-                        }
+                    <td style="vertical-align: middle; border: 1.5px solid ${
+                      isLast ? palette.secondaryBorder : palette.primaryBorder
+                    }; background-color: ${
+                      isLast ? palette.secondarySoft : palette.primarySoft
+                    }; border-radius: 8px; padding: 9px 7px; text-align: center;">
+                      <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 900; color: ${
+                        isLast ? palette.secondary : palette.primaryDark
+                      }; line-height: 1.35; ${wrapStyle}">
+                        ${escapeHtml(node.label)}
                       </div>
+                      ${
+                        node.sublabel
+                          ? `<div style="font-size: ${m.smallSize - 0.5}px; font-weight: 700; color: #334155; margin-top: 4px; line-height: 1.4; ${wrapStyle}">
+                              ${escapeHtml(node.sublabel)}
+                            </div>`
+                          : ""
+                      }
                     </td>
                     ${
                       !isLast
-                        ? `<td style="width: 20px; vertical-align: middle; text-align: center; font-size: 16px; font-weight: 900; color: ${palette.primary}; padding: 0;">&#8592;</td>`
+                        ? `<td style="width: 18px; vertical-align: middle; text-align: center; font-size: 16px; font-weight: 900; color: ${palette.primary}; padding: 0;">&#8592;</td>`
                         : ""
                     }
                   `;
@@ -1479,7 +1479,7 @@ function renderBlockHtml(
             : ""
         }
         <div dir="ltr" style="background-color: ${palette.primaryDark}; color: #FFFFFF; padding: 8px 14px; text-align: center; font-size: ${m.blockTitleSize}px; font-weight: 900;">
-          <span style="display: inline-block; background-color: ${palette.secondary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; padding: 1px 8px; border-radius: 5px; margin-right: 8px; font-size: 12px;">
+          <span style="display: inline-block; background-color: ${palette.secondary}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; padding: 3px 8px; line-height: 1.25; border-radius: 5px; margin-right: 8px; font-size: 12px; vertical-align: middle;">
             ${escapeHtml(block.accountCode || "5141")}
           </span>
           <span>${escapeHtml(block.accountName || "Compte")}</span>
@@ -1534,10 +1534,10 @@ function renderBlockHtml(
                     <td style="width: 42px; padding: ${m.cellPadY}px 6px; text-align: center; border-bottom: ${borderB};">
                       ${
                         row.operator
-                          ? `<span style="display: inline-block; width: 24px; height: 24px; line-height: 24px; border-radius: 6px; background-color: ${
+                          ? `<span style="display: inline-table; width: 24px; height: 24px; border-radius: 6px; background-color: ${
                               row.isHighlight ? palette.secondary : palette.primary
                             }; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 900; text-align: center;">
-                              ${escapeHtml(row.operator)}
+                              <span style="display: table-cell; vertical-align: middle; text-align: center; line-height: 1.1;">${escapeHtml(row.operator)}</span>
                             </span>`
                           : ""
                       }
@@ -1600,10 +1600,10 @@ function renderBlockHtml(
                         <table dir="rtl" style="width: 100%; border-collapse: collapse;">
                           <tr>
                             <td style="width: 30px; vertical-align: middle;">
-                              <div dir="ltr" style="width: 22px; height: 22px; line-height: 22px; border-radius: 5px; background-color: ${
+                              <div dir="ltr" style="display: table; width: 22px; height: 22px; border-radius: 5px; background-color: ${
                                 isCorrect ? palette.secondary : palette.primaryDark
                               }; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; font-weight: 900; text-align: center;">
-                                ${letters[oIdx] ?? oIdx + 1}
+                                <span style="display: table-cell; vertical-align: middle; text-align: center; line-height: 1.1;">${letters[oIdx] ?? oIdx + 1}</span>
                               </div>
                             </td>
                             <td style="vertical-align: middle; text-align: right; font-size: ${m.bodySize - 0.5}px; font-weight: 700; color: #0F172A; ${wrapStyle}">
@@ -1700,7 +1700,7 @@ function renderBlockHtml(
                     const tc = resolveTokenColors(tk.color);
                     return `
                       <td style="vertical-align: top; border: 1.5px solid ${tc.border}; border-top: 4px solid ${tc.topBar}; background-color: ${tc.bg}; border-radius: 8px; padding: 7px 9px; text-align: right;">
-                        <div dir="ltr" style="display: inline-block; background-color: #FFFFFF; border: 1px solid ${tc.border}; color: ${tc.text}; border-radius: 5px; padding: 2px 7px; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize}px; font-weight: 800; margin-bottom: 4px; ${wrapStyle}">
+                        <div dir="ltr" style="display: inline-block; background-color: #FFFFFF; border: 1px solid ${tc.border}; color: ${tc.text}; border-radius: 5px; padding: 3px 8px; line-height: 1.3; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize}px; font-weight: 800; margin-bottom: 4px; ${wrapStyle}">
                           ${escapeHtml(tk.token)}
                         </div>
                         <div style="font-size: ${m.smallSize}px; font-weight: 900; color: ${tc.topBar}; margin-bottom: 2px; ${wrapStyle}">
@@ -1905,8 +1905,8 @@ function renderBlockHtml(
             <tr>
               ${
                 row.codeTag
-                  ? `<td style="width: 44px; vertical-align: middle;">
-                      <span style="display: inline-block; background-color: ${tagColor}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 4px;">
+                  ? `<td style="width: 52px; vertical-align: middle;">
+                      <span style="display: inline-block; background-color: ${tagColor}; color: #FFFFFF; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 800; padding: 3px 6px; line-height: 1.25; border-radius: 4px;">
                         ${escapeHtml(row.codeTag)}
                       </span>
                     </td>`
@@ -1987,7 +1987,7 @@ function renderBlockHtml(
         <table dir="rtl" style="width: 100%; border-collapse: collapse; table-layout: fixed;">
           <tr>
             <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: #FEF2F2; border-left: 2px solid #FECACA; text-align: right;">
-              <div style="display: inline-block; background-color: #DC2626; color: #FFFFFF; border-radius: 5px; padding: 2px 8px; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
+              <div style="display: inline-block; background-color: #DC2626; color: #FFFFFF; border-radius: 5px; padding: 3px 9px; line-height: 1.3; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
                 ❌ الخطأ الشائع
               </div>
               <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.55; color: #7F1D1D; margin-bottom: 6px; ${wrapStyle}">
@@ -2002,7 +2002,7 @@ function renderBlockHtml(
               }
             </td>
             <td style="width: 50%; vertical-align: top; padding: 10px 12px; background-color: #ECFDF5; text-align: right;">
-              <div style="display: inline-block; background-color: #059669; color: #FFFFFF; border-radius: 5px; padding: 2px 8px; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
+              <div style="display: inline-block; background-color: #059669; color: #FFFFFF; border-radius: 5px; padding: 3px 9px; line-height: 1.3; font-size: 10.5px; font-weight: 900; margin-bottom: 6px;">
                 ✅ الطريقة الصحيحة (20/20)
               </div>
               <div style="font-size: ${m.bodySize - 0.5}px; font-weight: 800; line-height: 1.55; color: #064E3B; margin-bottom: 6px; ${wrapStyle}">
@@ -2057,7 +2057,7 @@ function renderBlockHtml(
                       ${formatText(r.action)}
                     </td>
                     <td style="padding: ${m.cellPadY}px 8px; text-align: center; vertical-align: middle; border-bottom: ${borderB};">
-                      <span dir="ltr" style="display: inline-block; background-color: ${palette.secondarySoft}; border: 1.5px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 6px; padding: 3px 7px; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize - 0.5}px; font-weight: 800; ${wrapStyle}">
+                      <span dir="ltr" style="display: inline-block; background-color: ${palette.secondarySoft}; border: 1.5px solid ${palette.secondaryBorder}; color: ${palette.secondary}; border-radius: 6px; padding: 4px 8px; line-height: 1.3; font-family: 'IBM Plex Mono', 'Cairo', sans-serif; font-size: ${m.smallSize - 0.5}px; font-weight: 800; ${wrapStyle}">
                         ${escapeHtml(r.codeOrRule)}
                       </span>
                     </td>
@@ -2140,18 +2140,27 @@ function buildPageWrapperHtml(
     ? "background-color: #FFFFFF; background-image: linear-gradient(to right, #F1F5F9 1px, transparent 1px), linear-gradient(to bottom, #F1F5F9 1px, transparent 1px); background-size: 26px 26px;"
     : "background-color: #FFFFFF;";
 
+  const stackedBlocksHtml = blocksHtml
+    .map(
+      (html, idx) =>
+        `<div style="margin-top: ${idx === 0 ? 0 : blockGap}px;">${html}</div>`
+    )
+    .join("\n");
+
   return `
     <div class="a4-sheet" data-page="${pageNumber}" style="width: ${A4_PAGE_WIDTH_PX}px; height: ${A4_PAGE_HEIGHT_PX}px; padding: ${PAGE_OUTER_PADDING_PX}px; background-color: #FFFFFF; box-sizing: border-box; overflow: hidden; page-break-after: ${
       pageNumber < totalPages ? "always" : "auto"
     }; break-after: ${pageNumber < totalPages ? "page" : "auto"};">
-      <div style="width: 100%; height: ${INNER_FRAME_HEIGHT_PX}px; border: ${frameBorderWidth}px solid ${frameBorderColor}; border-radius: ${
+      <div style="position: relative; width: 100%; height: ${INNER_FRAME_HEIGHT_PX}px; border: ${frameBorderWidth}px solid ${frameBorderColor}; border-radius: ${
     is2080 ? "10px" : "14px"
-  }; padding: ${FRAME_INNER_PADDING_PX}px; ${frameBg} display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;">
-        ${headerHtml}
-        <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: ${blockGap}px; overflow: hidden;">
-          ${blocksHtml.join("\n")}
+  }; padding: ${FRAME_INNER_PADDING_PX}px; ${frameBg} box-sizing: border-box; overflow: hidden;">
+        <div style="width: 100%; overflow: hidden;">
+          ${headerHtml}
+          ${stackedBlocksHtml}
         </div>
-        ${footerHtml}
+        <div style="position: absolute; left: ${FRAME_INNER_PADDING_PX}px; right: ${FRAME_INNER_PADDING_PX}px; bottom: ${FRAME_INNER_PADDING_PX}px; background-color: #FFFFFF;">
+          ${footerHtml}
+        </div>
       </div>
     </div>
   `;
@@ -2301,8 +2310,9 @@ export async function buildPaginatedWorksheet(
     }
   }
 
-  const usableInnerFrameHeight = INNER_FRAME_HEIGHT_PX - FRAME_INNER_PADDING_PX * 2;
-  const safetyBuffer = 16;
+  const usableInnerFrameHeight =
+    INNER_FRAME_HEIGHT_PX - FRAME_BORDER_PX * 2 - FRAME_INNER_PADDING_PX * 2;
+  const safetyBuffer = 22;
   const firstPageBodyCapacity = Math.max(
     240,
     usableInnerFrameHeight - firstHeaderH - Math.max(footerH, lastFooterH) - safetyBuffer
@@ -2422,6 +2432,13 @@ export async function buildPaginatedWorksheet(
 }
 
 export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
+  if (typeof document !== "undefined" && document.fonts?.ready) {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 1400)),
+    ]);
+  }
+
   const built = await buildPaginatedWorksheet(data);
 
   const iframe = document.createElement("iframe");
@@ -2431,7 +2448,7 @@ export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
   iframe.style.left = "-12000px";
   iframe.style.top = "0";
   iframe.style.width = `${A4_PAGE_WIDTH_PX}px`;
-  iframe.style.height = `${A4_PAGE_HEIGHT_PX * Math.max(1, built.pageCount) + 100}px`;
+  iframe.style.height = `${A4_PAGE_HEIGHT_PX}px`;
   iframe.style.border = "0";
   iframe.style.pointerEvents = "none";
   document.body.appendChild(iframe);
@@ -2442,8 +2459,37 @@ export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
       throw new Error("تعذر تهيئة إطار تصدير PDF");
     }
 
+    const baseDocHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link id="ws-print-fonts" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: ${A4_PAGE_WIDTH_PX}px;
+      height: ${A4_PAGE_HEIGHT_PX}px;
+      overflow: hidden;
+      background-color: #FFFFFF;
+      color: #0F172A;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+    }
+    img[width="1"][height="1"][src^="data:image/gif;base64,R0lGODlhAQAB"] {
+      display: inline !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="pdf-capture-root" style="width:${A4_PAGE_WIDTH_PX}px; height:${A4_PAGE_HEIGHT_PX}px;"></div>
+</body>
+</html>`;
+
     iframeDoc.open();
-    iframeDoc.write(built.fullDocumentHtml);
+    iframeDoc.write(baseDocHtml);
     iframeDoc.close();
 
     const fontLink = iframeDoc.getElementById("ws-print-fonts") as HTMLLinkElement | null;
@@ -2473,16 +2519,28 @@ export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
       iframeDoc.fonts?.ready ?? Promise.resolve(),
       new Promise((resolve) => setTimeout(resolve, 1400)),
     ]);
-    await new Promise((resolve) => setTimeout(resolve, 180));
 
-    const sheets = Array.from(iframeDoc.querySelectorAll<HTMLElement>(".a4-sheet"));
+    const captureRoot = iframeDoc.getElementById("pdf-capture-root");
+    if (!captureRoot) {
+      throw new Error("تعذر تهيئة حاوية تصدير PDF");
+    }
+
     const pdf = new jsPDF("p", "mm", "a4");
     const pageWidthMm = pdf.internal.pageSize.getWidth(); // 210
     const pageHeightMm = pdf.internal.pageSize.getHeight(); // 297
 
-    for (let i = 0; i < sheets.length; i += 1) {
+    for (let i = 0; i < built.previewPagesHtml.length; i += 1) {
       if (i > 0) pdf.addPage();
-      const sheetEl = sheets[i];
+      captureRoot.innerHTML = built.previewPagesHtml[i];
+
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      const sheetEl = captureRoot.firstElementChild as HTMLElement | null;
+      if (!sheetEl) continue;
+
       const canvas = await html2canvas(sheetEl, {
         scale: 2.5,
         backgroundColor: "#FFFFFF",
@@ -2490,9 +2548,12 @@ export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
         logging: false,
         scrollX: 0,
         scrollY: 0,
+        x: 0,
+        y: 0,
         width: A4_PAGE_WIDTH_PX,
         height: A4_PAGE_HEIGHT_PX,
         windowWidth: A4_PAGE_WIDTH_PX,
+        windowHeight: A4_PAGE_HEIGHT_PX,
       });
       const imgData = canvas.toDataURL("image/png");
       pdf.addImage(imgData, "PNG", 0, 0, pageWidthMm, pageHeightMm);

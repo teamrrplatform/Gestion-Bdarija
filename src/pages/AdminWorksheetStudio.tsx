@@ -107,17 +107,227 @@ const BLOCK_TYPE_LABELS: Record<WorksheetBlock["type"], string> = {
 };
 
 type PromptGoalId =
-  | "lesson_2080_master"
-  | "lesson_explain"
+  | "smart_adaptive"
+  | "theoretical_visual"
   | "accounting_practice"
   | "reels_hook";
 
 const PROMPT_GOAL_LABELS: Record<PromptGoalId, string> = {
-  lesson_2080_master: "2080: ورقة مستقبلة (تشريح X-Ray + خريطة + قيد + كاشف فخ)",
-  lesson_explain: "شرح درس كامل (تشبيه + خطاطة + تطبيق)",
-  accounting_practice: "تمرين محاسبة (حساب T + سلسلة + فراغات للحل)",
-  reels_hook: "فيديو قصير / Reels (سؤال خطاف + خطاطة)",
+  smart_adaptive: "تكيّف ذكي تلقائي (يختار البلوكات حسب المادة والدرس)",
+  theoretical_visual: "مادة نظرية / قانون / تدبير / تسويق / لغات",
+  accounting_practice: "مادة تطبيقية / محاسبة / جباية / إحصاء",
+  reels_hook: "كبسولة فيديو قصير Reels / TikTok (صفحة واحدة)",
 };
+
+function buildAiWorksheetPrompt(
+  worksheet: WorksheetData,
+  promptGoal: PromptGoalId,
+  lessonTopic: string
+): string {
+  const matchedMod = MODULES_CATALOG.find(
+    (m) => m.code.toUpperCase() === worksheet.moduleCode.toUpperCase()
+  );
+  const categoryLabel = matchedMod?.categoryLabel || "التسيير والمقاولة";
+  const categoryId = matchedMod?.category || "management";
+  const modDescription = matchedMod?.description || "";
+  const cleanTopic = lessonTopic.trim() || "[اكتب عنوان الدرس أو الصق نص الدرس هنا]";
+  const isEnglishTrack = worksheet.moduleCode.toUpperCase() === "EN-PRO";
+
+  const languageRatioRule = isEnglishTrack
+    ? `توازن اللغة الصارم (60% Business English / 40% الدارجة المغربية):
+- 60% باللغة الإنجليزية المهنية: كل العناوين الرئيسية، التعريفات الرسمية، المصطلحات، عبارات الإيميلات والمحادثات، ونص التمرين.
+- 40% بالدارجة المغربية الذكية: فقط صوت الأستاذ اللي كيبسّط الفكرة، كيعطي التشبيه من الواقع، وكيوضح علاش هاد التعبير أو القاعدة كتستعمل هكا فالشركة.`
+    : `توازن اللغة الصارم (60% فرنسية أكاديمية / 40% دارجة مغربية):
+- 60% بالفرنسية الواضحة ديال الامتحانات (OFPPT / FSJES): العنوان الأساسي، رؤوس الجداول، المصطلحات الرسمية، التعريفات التقنية، المعادلات، شروط وإجراءات مصفوفة القرار، صياغة التمارين، وأسماء الحسابات والمفاهيم — باش الطالب يتعود على ورقة الامتحان الحقيقية.
+- 40% بالدارجة المغربية الحية: هي **صوت الأستاذ فقط** (التشبيه من الواقع المغربي، كشف المعنى الخفي وراء المصطلح الفرنسي، تفسير "علاش" و"كيفاش" بجمل قصيرة دافئة بحال أستاذ كيشرح ليك بالستيلو فوق الطاولة).
+- ممنوع تغلب الدارجة على الورقة أو تترجم المصطلحات التقنية ترجمة حرفية مملة؛ حط المصطلح الفرنسي بارزاً، وشرح منطقو بالدارجة باختصار.`;
+
+  const pedagogicalArcRule =
+    promptGoal === "reels_hook"
+      ? `القوس البيداغوجي (فيديو قصير Reels — 3 ضربات مركزة فـ صفحة A4 واحدة):
+لا تملأ الورقة بعشوائية؛ اصنع لحظة «آه دابا فهمت!» فـ 45 ثانية:
+1. الصدمة / التحدي (Le Déclic): ابدأ بـ "quiz_hook" (سؤال 3 ثواني يطيح فيه 90% من الطلبة) أو "analogy" (تشبيه ذكي).
+2. القلب الكاشف (La Révélation): بلوك واحد كيشرح الجوهر والمنطق ("xray_anatomy" أو "cheat_matrix" أو "flowchart" أو "comparison" أو "calc_cascade" أو "journal_entry" حسب المادة).
+3. القفل الحاسم (Le Piège): "mistake_xray" (الخطأ القاتل وعلاش غالط ❌ مقابل الصواب ✅) أو "vocab" لأهم 4 مصطلحات.
+استعمل "fontScale": "video_large".`
+      : `القوس البيداغوجي الإجباري (سلسلة الفهم الحقيقي — فكّر كأستاذ ماشي كروبوت):
+قبل أن تختار أي بلوك، تخيّل راسك أستاذ شغوف كيشرح الدرس لطالب ما فاهم والو وبغيتيه يفهم الدرس من الجذر حتى للامتحان. كل بلوك خاصو يجاوب على سؤال طبيعي فتحو البلوك اللي قبلو، بهاد التسلسل المنطقي:
+
+المرحلة 1 — شرارة الفهم (Pourquoi ce cours existe ?):
+لا ترمِ القاعدة أو المصطلحات التقنية في وجه الطالب مباشرة! عطيه أولاً الحدس والفكرة الكبرى: علاش كنحتاجو هاد الدرس في الواقع أو في الشركة؟
+← البلوكات المناسبة: "analogy" (تشبيه مغربي ملموس يربط الواقع بالدرس) أو "quiz_hook" (تحدي ذهني يفتح الفضول) أو "concept" افتتاحي كيشرح المنطق الأساسي.
+
+المرحلة 2 — فهم البنية والمنطق (Comment ça marche vraiment ?):
+دابا منين الطالب شد الخيط، وريه الصورة الكبيرة أو فكك ليه القاعدة/المفهوم باش يفهم العلاقات والآلية، ماشي غير يحفظ رؤوس أقلام جافة!
+← البلوكات المناسبة: "mind_tree" (خريطة الفروع بالمنطق ديالها)، "xray_anatomy" (تفكيك القاعدة/الجملة/المعادلة وبيان دور كل جزء وعلاش)، "flowchart" (مسار سببي: ها علاش هادي كتؤدي لهادي)، "comparison" (توضيح الفرق الجوهري بين مفهومين كيتخلطو)، أو "formula" (مع شرح معنى كل طرف بالدارجة).
+
+المرحلة 3 — الانتقال للتطبيق والامتحان (Comment on résout en examen ?):
+حوّل الفهم لمنهجية تطبيقية بالستيلو: كيفاش الطالب يتعامل مع التمرين أو دراسة الحالة خطوة بخطوة؟
+← البلوكات المناسبة: "steps" أو "cheat_matrix" (إلى لقيتي هاد المعطى فالامتحان ← ها القرار/القاعدة/الحساب)، "table"، "practice" (دراسة حالة أو تمرين بسطور للحل)، أو البلوكات المحاسبية ("calc_cascade", "journal_entry", "t_account", "bilan_map") **فقط** إذا كان الدرس حسابياً أو محاسبياً فعلاً. اترك خانة أو مبلغين فارغين ("") للحل المباشر بالقلم فالفيديو.
+
+المرحلة 4 — الفخ اللي كيضيع النقط وتثبيت الزبدة (Verrouillage):
+اختم بحكمة الأستاذ: فين كيغلطو الطلبة نهار الامتحان و*علاش*؟ ولا شنو هي المصطلحات اللي خاصها تبقى فـ البال؟
+← البلوكات المناسبة: "mistake_xray" (الخطأ وعلاش غالط ❌ مقابل الصواب وعلاش صحيح ✅)، "callout" (سر أو فخ امتحان)، أو "vocab".`;
+
+  const subjectAdaptationRule =
+    promptGoal === "theoretical_visual"
+      ? `طبيعة المادة المختارة: درس نظري / قانوني / تدبيري / تسويقي / تواصلي / لغات.
+⛔ ممنوع منعاً كلياً استعمال بلوكات المحاسبة ("journal_entry", "bilan_map", "t_account", "calc_cascade") أو اختراع أرقام حسابات.
+✅ استثمر روح الأستاذ في التبسيط عبر الأمثلة المغربية الواقعية، تفكيك القواعد القانونية أو الجمل المهنية بـ "xray_anatomy"، ربط الأفكار بـ "mind_tree" و"flowchart" و"comparison"، وصناعة قرارات واضحة بـ "cheat_matrix" و"practice" تحريري/تحليلي.`
+      : promptGoal === "accounting_practice"
+      ? `طبيعة المادة المختارة: درس تطبيقي (محاسبة / جباية / إحصاء / مالية / Excel).
+✅ استعمل البلوك الحسابي اللي كيخدم موضوع الدرس بالضبط (لا تفرض "bilan_map" إلا فدرس البيلان، ولا "journal_entry" إلا فدرس اليومية، ولا "t_account" إلا لتتبع حركة حساب)، وديما سبّق الفهم المنطقي (علاش هاد القيد ولا هاد الحساب كيدار هكا) قبل الأرقام! واترك خانات "" للحل بالقلم.`
+      : `تكيّف ذكي حسب المادة (${categoryLabel}) وموضوع الدرس:
+- إذا كان الدرس نظرياً أو قانونياً أو تدبيرياً أو تسويقياً أو تواصلياً أو لغوياً (أو مقدمة نظرية): ⛔ لا تستعمل أبداً "journal_entry" أو "bilan_map" أو "t_account" أو "calc_cascade". استعمل البلوكات البصرية والتحليلية والتطبيقية المناسبة للمادة.
+- إذا كان الدرس تطبيقياً محاسبياً أو إحصائياً أو جبائياً أو Excel: استعمل البلوك التطبيقي الموافق للموضوع فقط ("calc_cascade" للفاتورة/TVA/النسب، "journal_entry" لليومية، "bilan_map" للبيلان، "t_account" لحساب T، "table" لجداول الاهتلاك/الإحصاء، "xray_anatomy" لصيغ Excel/المعادلات).
+- القاسم المشترك فالحالتين: **الدرس خاصو يتفهم بتسلسل منطقي طبيعي، ماشي يتسرد كقائمة أوامر جافة.**`;
+
+  return `أنت أستاذ مغربي متمرس وذو روح تربوية حية (OFPPT / FSJES) ومصمم أوراق عمل بصرية احترافية (نظام 2080) لمنصة "Gestion Bdarija" لتصوير فيديوهات الشرح المباشر بالقلم على ورق A4.
+
+بيانات الدرس:
+- الموديل: ${worksheet.moduleCode} — ${worksheet.moduleName} (${worksheet.moduleNameAr})
+- التصنيف: ${categoryLabel} (${categoryId})
+${modDescription ? `- سياق الموديل: ${modDescription}` : ""}
+- موضوع الدرس: ${cleanTopic}
+
+══════════════════════════════════════════════
+1) روح الأستاذ وضد الآلية (مهم جداً!):
+══════════════════════════════════════════════
+- لا تتصرف كروبوت يملأ مربعات JSON بشكل ميكانيكي! اكتب وكأنك تشرح لطالب يجلس أمامك وتريد أن تضيء فـ ذهنه لمبة الفهم ("آه دابا فهمت علاش!").
+- اشرح *المنطق والسبب* وراء كل قاعدة أو خطوة، ولا تكتفِ بسرد عناوين باردة أو عبارات حشو عامة.
+- اجعل "roadmapText" يحكي قصة التدرج في الفهم (من الفكرة الأولى حتى الإتقان)، واجعل كل بلوك يمهّد طبيعياً للبلوك الذي يليه.
+
+══════════════════════════════════════════════
+2) ${languageRatioRule}
+══════════════════════════════════════════════
+
+══════════════════════════════════════════════
+3) ${pedagogicalArcRule}
+══════════════════════════════════════════════
+
+══════════════════════════════════════════════
+4) ${subjectAdaptationRule}
+══════════════════════════════════════════════
+
+══════════════════════════════════════════════
+5) مكتبة البلوكات الـ 19 (اختر منها فقط 4 إلى 6 بلوكات تخدم تسلسل الفهم — أو 3 لـ Reels):
+══════════════════════════════════════════════
+- "analogy": تشبيه واقعي مغربي يفتح الفهم قبل المصطلحات.
+- "quiz_hook": سؤال 3 ثواني يوقظ انتباه الطالب (correctIndex: null للتشويق أو رقم الجواب).
+- "concept": تعريف أكاديمي موجز بالفرنسية (fr) + تفسير روحه بالدارجة (darija).
+- "xray_anatomy": تشريح بصري بالأشعة لأي قاعدة/معادلة/صيغة Excel/مادة قانونية/جملة مهنية إلى tokens ملونة ("primary" | "secondary" | "accent" | "neutral").
+- "mind_tree": خريطة ذهنية هرمية (2 إلى 4 فروع) تُظهر كيف تتفرع الفكرة الكبيرة منطقياً.
+- "flowchart": خطاطة مسار سببية ("horizontal" لـ 2-4 مراحل، "vertical" لـ 3-5 مراحل).
+- "comparison": مقارنة عمودين تكشف الفرق الجوهري وتمنع الخلط بين مفهومين.
+- "formula": معادلة أو قاعدة رياضية/قانونية بارزة مع تفسير معناها بالدارجة.
+- "steps": خطوات التفكير والحل بالترتيب (كيفاش نفكر نهار الامتحان).
+- "cheat_matrix": مصفوفة القرار السريع (Condition بالفرنسية ← Action بالفرنسية/دارجة ← Règle / Article / Compte).
+- "table": جدول منظم ("dir": "ltr" للفرنسية/الأرقام، "rtl" للعربية) مع إمكانية ترك خانات "" للحل بالقلم.
+- "practice": تمرين تطبيقي أو دراسة حالة بالفرنسية + تلميح صغير بالدارجة + مساحة كتابة ("lined" | "grid" | "blank").
+- "mistake_xray": كاشف الخطأ القاتل (❌ الخطأ + علاش كيوقعو فيه الطلبة vs ✅ الصواب + علاش هو الصحيح).
+- "callout": تنبيه قصير حاسم ("kind": "trap" أو "tip").
+- "vocab": قاموس ثنائي اللغة لأهم المصطلحات (fr / ar) لتثبيت المفردات الامتحانية.
+- [حصراً للدروس الحسابية/المحاسبية عند الحاجة]: "calc_cascade" (سلسلة حساب)، "t_account" (حساب T)، "journal_entry" (القيد اليومي)، "bilan_map" (خريطة الميزانية).
+
+قواعد الإخراج لورقة A4 واضحة أمام الكاميرا:
+- حافظ على إيجاز ذكي: كل عنوان < 7 كلمات، كل نقطة < 15 كلمة لكن غنية بالمعنى والمنطق (بلا حشو).
+- اختر "theme" مناسب لروح الدرس: "cyber_blueprint" | "obsidian_gold" | "royal_emerald" | "cobalt_gold" | "emerald_sky" | "crimson_navy".
+- اختر "frameStyle": "blueprint_2080" | "classic" | "minimal_focus".
+- اختر "fontScale": "video_large" (لـ 3-4 بلوكات) أو "balanced" (لـ 5-6 بلوكات).
+- أجب بـ Strict JSON فقط بدون أي شرح إضافي أو markdown (\`\`\`json).
+
+المرجع البنيوي الكامل للـ JSON (لاحظ توازن 60% فرنسية / 40% دارجة في الصياغة):
+{
+  "theme": "royal_emerald",
+  "frameStyle": "blueprint_2080",
+  "fontScale": "balanced",
+  "moduleCode": "${worksheet.moduleCode}",
+  "moduleName": "${worksheet.moduleName}",
+  "moduleNameAr": "${worksheet.moduleNameAr}",
+  "title": "Titre Académique du Cours — الخلاصة الذكية",
+  "subtitle": "Comprendre la logique du cours et réussir l'examen · فهم المنطق من الصفر",
+  "roadmapText": "1. Déclic ← 2. Structure & Logique ← 3. Méthode Pratique ← 4. Piège d'Examen",
+  "tag": "Méthode 2080",
+  "showQr": true,
+  "qrUrl": "https://gestion-bdarija.app/module/${worksheet.moduleCode}",
+  "footerNote": "@gestionbdarija · Comprendre avant d'appliquer",
+  "blocks": [
+    { "type": "analogy", "title": "Le Déclic — علاش هاد المفهوم موجود؟", "realWorld": "مثال ملموس من الحياة اليومية كيشرح المشكل الواقعي...", "connection": "نفس المنطق فـ l'entreprise : المصطلح الفرنسي كيعني ببساطة..." },
+    { "type": "quiz_hook", "title": "Défi 3 Secondes — اختبر فهمك", "question": "Question piège en français avec explication courte بالدارجة ?", "options": ["Réponse A (الاحتمال الأول)", "Réponse B (الاحتمال الثاني)", "Réponse C (الاحتمال الثالث)"], "correctIndex": null, "revealNote": "فكّر مزيان وعاد شوف المنطق التحت 👇" },
+    { "type": "concept", "title": "L'Idée Clé — جوهر القاعدة", "fr": "Définition académique claire et précise en français.", "darija": "يعني بالدارجة: ها علاش القاعدة مبنية بهاد الشكل وكيفاش كتخدم..." },
+    {
+      "type": "xray_anatomy",
+      "title": "Anatomie X-Ray — تفكيك المفهوم",
+      "expression": "Expression / Formule / Règle en français",
+      "expressionDir": "ltr",
+      "tokens": [
+        { "token": "Terme Clé 1", "role": "Le Rôle (الدور)", "meaning": "المعنى المنطقي ديالو بالدارجة وعلاش كاين هنا", "color": "primary" },
+        { "token": "Terme Clé 2", "role": "L'Impact (الأثر)", "meaning": "شنو كيبدل فـ النتيجة ولا القرار", "color": "accent" },
+        { "token": "Résultat", "role": "La Finalité (الغاية)", "meaning": "النتيجة النهائية اللي كنقلبو عليها", "color": "secondary" }
+      ],
+      "takeaway": "الخلاصة: ديما ربط هاد الطرف بهاد السبب قبل ما تحكم."
+    },
+    {
+      "type": "mind_tree",
+      "title": "Architecture du Cours — الخريطة الذهنية",
+      "rootTitle": "Concept Central en Français",
+      "rootSubtitle": "الفكرة الجامعة اللي كتفرّع منها باقي العناصر",
+      "branches": [
+        { "title": "1ère Catégorie", "badge": "Critère clé", "items": ["Élément FR : علاش كيدخل هنا", "Élément FR : الشرط ديالو"] },
+        { "title": "2ème Catégorie", "badge": "Critère clé", "items": ["Élément FR : الفرق الأساسي", "Élément FR : مثال تطبيقي"] }
+      ]
+    },
+    { "type": "flowchart", "title": "Enchaînement Logique — مسار الفهم", "direction": "horizontal", "nodes": [{ "label": "1. Origine", "sublabel": "السبب والمنطلق" }, { "label": "2. Mécanisme", "sublabel": "كيفاش كيتعالج" }, { "label": "3. Décision", "sublabel": "النتيجة النهائية" }] },
+    { "type": "formula", "title": "Formule Clé", "equation": "Indicateur = Élément A - Élément B", "note": "علاش كنقصو B من A؟ حيت..." },
+    { "type": "steps", "title": "Méthode d'Examen — خطوات الحل", "items": ["1. Identifier les données : قرا المعطى وحدد...", "2. Appliquer la règle : طبق القاعدة حيت...", "3. Vérifier la cohérence : تأكد من منطق النتيجة"] },
+    { "type": "comparison", "title": "Ne plus confondre — الفرق الجوهري", "leftTitle": "Notion A (المفهوم 1)", "leftItems": ["Caractéristique FR : التفسير بالدارجة", "Cas d'usage FR : امتى كنستعملوه"], "rightTitle": "Notion B (المفهوم 2)", "rightItems": ["Caractéristique FR : الفرق الحاسم", "Cas d'usage FR : امتى كنستعملوه"] },
+    {
+      "type": "cheat_matrix",
+      "title": "Matrice de Décision (Si → Alors)",
+      "conditionHeader": "Si l'énoncé indique...",
+      "actionHeader": "Réflexe & Logique (اش دير وعلاش)",
+      "codeHeader": "Règle / Réf",
+      "rows": [{ "condition": "Indice ou situation claire en français", "action": "Décision précise + سبب اختيارها باختصار", "codeOrRule": "Art. / Cpte / Formule" }]
+    },
+    { "type": "table", "title": "Tableau Synthèse", "dir": "ltr", "headers": ["Critère", "Signification", "Application"], "rows": [["Élément 1", "Explication courte", ""]] },
+    {
+      "type": "mistake_xray",
+      "title": "Piège d'Examen — كاشف الخطأ القاتل",
+      "trapLabel": "Erreur fréquente",
+      "wrongWay": "Ce que font les étudiants à tort (بالفرنسية + دارجة)",
+      "whyWrong": "علاش هاد التفكير غالط منطقياً وكيضيّع النقطة",
+      "rightWay": "Le bon réflexe pour avoir 20/20",
+      "whyRight": "علاش هاد الطريقة هي اللي كتطابق المنطق والقاعدة"
+    },
+    { "type": "callout", "kind": "trap", "title": "Attention — فخ كيتكرر!", "text": "رد البال فـ l'examen من هاد التفصيل حيت كيبدل الجواب كامل." },
+    { "type": "vocab", "title": "Lexique d'Examen — مصطلحات أساسية", "items": [{ "fr": "Terme Officiel", "ar": "المعنى الدقيق بالدارجة" }] },
+    { "type": "practice", "title": "Cas Pratique — تطبيق مباشر بالقلم", "prompt": "Énoncé court et réaliste en français d'un cas d'examen...", "answerSpaceLines": 4, "spaceStyle": "lined", "solutionHint": "فكر أولاً فـ [المعطى الأساسي] قبل ما تبدا الجواب" },
+    { "type": "calc_cascade", "title": "Cascade de Calcul", "rows": [{ "label": "Base Brute", "operator": "", "value": "100 000 DH" }, { "label": "Résultat Net", "operator": "=", "value": "", "isHighlight": true }] },
+    { "type": "t_account", "title": "Suivi du Compte en T", "accountCode": "5141", "accountName": "Banques", "debitLabel": "Débit (+)", "creditLabel": "Crédit (-)", "debitItems": [{ "label": "Encaissement", "amount": "50 000 DH" }], "creditItems": [{ "label": "Décaissement", "amount": "" }], "footerNote": "Solde = ........ DH" },
+    {
+      "type": "journal_entry",
+      "title": "Écriture au Livre-Journal",
+      "dateLabel": "15/03/2026",
+      "lines": [
+        { "side": "D", "accountCode": "6111", "accountName": "Achats de marchandises", "debitAmount": "10 000,00" },
+        { "side": "C", "accountCode": "5141", "accountName": "Banques", "creditAmount": "" }
+      ],
+      "libelle": "Facture n°... réglée par chèque"
+    },
+    {
+      "type": "bilan_map",
+      "title": "Équilibre du Bilan (ACTIF / PASSIF)",
+      "leftHeader": "ACTIF (Emplois)",
+      "rightHeader": "PASSIF (Ressources)",
+      "leftRows": [{ "codeTag": "Cl.2", "label": "Actif Immobilisé", "amount": "150 000 DH" }],
+      "rightRows": [{ "codeTag": "Cl.1", "label": "Financement Permanent", "amount": "150 000 DH" }],
+      "balanceCheckNote": "Équilibre : Σ ACTIF = Σ PASSIF"
+    }
+  ]
+}
+
+تذكير أخير: المصفوفة أعلاه هي فقط مرجع تقني لأشكال البلوكات. اختار منها **فقط 4 إلى 6 بلوكات** (أو 3 لـ Reels) تبني بها **رحلة فهم متصلة ومشوقة** بروح أستاذ حقيقي، وبنسبة **60% فرنسية / 40% دارجة**.`;
+}
 
 function wrapSinglePagePreviewDoc(pageHtml: string): string {
   return `<!DOCTYPE html>
@@ -166,7 +376,9 @@ export default function AdminWorksheetStudio() {
   );
   const [jsonError, setJsonError] = useState("");
   const [jsonApplied, setJsonApplied] = useState(false);
-  const [promptGoal, setPromptGoal] = useState<PromptGoalId>("lesson_2080_master");
+  const [promptGoal, setPromptGoal] = useState<PromptGoalId>("smart_adaptive");
+  const [promptLessonTopic, setPromptLessonTopic] = useState("");
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const [adminLessons, setAdminLessons] = useState<AdminLessonRecord[]>([]);
@@ -387,144 +599,14 @@ export default function AdminWorksheetStudio() {
     }
   };
 
+  const generatedAiPrompt = useMemo(
+    () => buildAiWorksheetPrompt(worksheet, promptGoal, promptLessonTopic),
+    [worksheet, promptGoal, promptLessonTopic]
+  );
+
   const handleCopyAiPrompt = async () => {
-    const goalInstructions =
-      promptGoal === "lesson_2080_master"
-        ? `الهدف: ورقة عمل مستقبلية بأسلوب 2080 بلا أي غموض لتصوير فيديو احترافي.
-التسلسل الذكي المطلوب في blocks (4 إلى 5 بلوكات):
-1) "xray_anatomy": تفكيك القاعدة أو المعادلة أو الجملة الفرنسية إلى أجزاء ملونة (tokens) مع الدور والمعنى بالدارجة.
-2) "mind_tree" أو "cheat_matrix": خريطة ذهنية هرمية للفروع أو مصفوفة قرار سريع (إلى لقيتي X → دير Y → الحساب/القاعدة).
-3) "journal_entry" أو "bilan_map" أو "calc_cascade": تطبيق محاسبي مغربي أصيل (مع ترك مبلغ واحد فارغ "" باش نكتبوه بالقلم فالفيديو).
-4) "mistake_xray": كاشف الخطأ القاتل (الطريقة الغالطة وعلاش ❌ مقابل الطريقة الصحيحة وعلاش ✅).
-+ استعمل "frameStyle": "blueprint_2080" و "theme": "cyber_blueprint" أو "obsidian_gold" مع "roadmapText" واضح فالترويسة.`
-        : promptGoal === "accounting_practice"
-        ? `الهدف: ورقة تمرين تطبيقي للمحاسبة/التدبير لتصوير الحل المباشر بالقلم.
-التسلسل المطلوب في blocks (4 إلى 5 بلوكات):
-1) "xray_anatomy" أو "formula": تفكيك القاعدة الأساسية لي غنخدمو بها التمرين.
-2) "calc_cascade" أو "journal_entry": اترك خانة أو أكثر فارغة ("" ) باش نكتبو الحل بالستيلو أثناء التصوير.
-3) "t_account" أو "bilan_map": حساب T أو خريطة الميزانية برقم الحساب فـ Plan Comptable Marocain مع ترك مبلغ واحد على الأقل فارغ ("").
-4) "practice": سؤال تطبيقي قصير مع مساحة كتابة ("answerSpaceLines": 5).
-5) "mistake_xray": أشهر خطأ كيديروه الطلبة والطريقة المضمونة 20/20.`
-        : promptGoal === "reels_hook"
-        ? `الهدف: كبسولة فيديو قصير (Reels / TikTok — صفحة A4 واحدة فقط مركزة).
-التسلسل المطلوب في blocks (3 بلوكات مركزة):
-1) "quiz_hook": سؤال خطاف فـ 3 ثواني يطيح فيه الطالب ("correctIndex": null باش يجاوب الجمهور قبل التصحيح).
-2) "cheat_matrix" أو "flowchart": مصفوفة قرار سريعة أو خطاطة أفقية بـ 3 خطوات قصيرة جداً.
-3) "mistake_xray" أو "vocab": كاشف الفخ ولا أهم مصطلحين.`
-        : `الهدف: ورقة شرح درس كامل لتوصيل المعلومة من الصفر بأعلى وضوح بصري.
-التسلسل المطلوب في blocks (4 إلى 5 بلوكات):
-1) "analogy": تشبيه ذكي من الواقع المغربي (دار، طوموبيل، حانوت، تليفون) يربط الحياة اليومية بالمفهوم.
-2) "mind_tree" أو "flowchart": خريطة ذهنية أو خطاطة بصرية تلخص بنية الدرس.
-3) "xray_anatomy" أو "comparison": تفكيك المصطلح الفرنسي الرسمي والقاعدة بالدارجة.
-4) "practice": تطبيق مباشر بالقلم مع ترك 4 أو 5 سطور فارغة للحل أثناء التصوير.
-5) "mistake_xray": فخ الامتحان المعروف فـ OFPPT / الجامعة وكيفاش تتفاداه.`;
-
-    const promptText = `أنت أستاذ خبير في التسيير والمحاسبة بالمنهج المغربي (OFPPT / FSJES) ومصمم أوراق عمل تعليمية مستقبلية (نظام 2080) لمنصة "Gestion Bdarija" لتصوير فيديوهات الشرح على الورق (A4).
-
-الموديل الحالي: ${worksheet.moduleCode} — ${worksheet.moduleName} (${worksheet.moduleNameAr})
-${goalInstructions}
-
-قواعد صارمة لجودة الشرح ومنع مشاكل الطباعة:
-- الشرح بالدارجة المغربية الواضحة والمحترفة + المصطلحات الرسمية وأرقام الحسابات المغربية (Plan Comptable Marocain).
-- كل عنوان قصير (أقل من 7 كلمات)، وكل نقطة مختصرة (أقل من 14 كلمة) باش تقرا مزيان فـ كاميرا الهاتف وتجي الورقة مهوّية ومرتبة بلا خروج عن الإطار.
-- استعمل بلوكات 2080 المتقدمة (xray_anatomy, mind_tree, journal_entry, bilan_map, mistake_xray, cheat_matrix) لإزالة أي غموض نهائياً.
-- أجب بصيغة Strict JSON فقط بدون أي شرح أو markdown.
-
-البنية والبلوكات المسموحة:
-{
-  "theme": "cyber_blueprint | obsidian_gold | royal_emerald | cobalt_gold | emerald_sky | crimson_navy",
-  "frameStyle": "blueprint_2080 | classic | minimal_focus",
-  "fontScale": "balanced",
-  "moduleCode": "${worksheet.moduleCode}",
-  "moduleName": "${worksheet.moduleName}",
-  "moduleNameAr": "${worksheet.moduleNameAr}",
-  "title": "عنوان فرنسي / عربي جذاب",
-  "subtitle": "جملة واحدة تشرح هدف الفيديو بالدارجة",
-  "roadmapText": "1. التشبيه/التشريح ← 2. القاعدة/الخريطة ← 3. التطبيق ← 4. كاشف الفخ",
-  "tag": "نظام 2080 البصري",
-  "showQr": true,
-  "qrUrl": "https://gestion-bdarija.app/module/${worksheet.moduleCode}",
-  "footerNote": "@gestionbdarija · الشرح الكامل على المنصة",
-  "blocks": [
-    {
-      "type": "xray_anatomy",
-      "title": "تشريح القاعدة بالأشعة (X-Ray)",
-      "expression": "TVA Due = TVA Facturée - TVA Récupérable",
-      "expressionDir": "ltr",
-      "tokens": [
-        { "token": "TVA Facturée (4455)", "role": "المبيعات", "meaning": "لي جمعتي من الكليان", "color": "primary" },
-        { "token": "TVA Récupérable (3455)", "role": "المشتريات", "meaning": "لي خلصتي على السلع والأصول", "color": "accent" },
-        { "token": "TVA Due (4456)", "role": "الصافي", "meaning": "الفرق لي كيتعطى للدولة", "color": "secondary" }
-      ],
-      "takeaway": "الخلاصة الذهبية بجملة واحدة."
-    },
-    {
-      "type": "mind_tree",
-      "title": "الخريطة الذهنية للدرس",
-      "rootTitle": "المفهوم المركزي",
-      "rootSubtitle": "فكرة شاملة قصيرة",
-      "branches": [
-        { "title": "الفرع 1", "badge": "Cl.2", "items": ["نقطة 1", "نقطة 2"] },
-        { "title": "الفرع 2", "badge": "Cl.3", "items": ["نقطة 1", "نقطة 2"] }
-      ]
-    },
-    {
-      "type": "journal_entry",
-      "title": "القيد اليومي المغربي",
-      "dateLabel": "15/03/2026",
-      "lines": [
-        { "side": "D", "accountCode": "6111", "accountName": "Achats de marchandises", "debitAmount": "10 000,00" },
-        { "side": "D", "accountCode": "34552", "accountName": "État TVA récupérable/charges", "debitAmount": "2 000,00" },
-        { "side": "C", "accountCode": "5141", "accountName": "Banques", "creditAmount": "" }
-      ],
-      "libelle": "Facture n°120 réglée par chèque"
-    },
-    {
-      "type": "bilan_map",
-      "title": "خريطة الميزانية (ACTIF vs PASSIF)",
-      "leftHeader": "ACTIF (الاستعمالات)",
-      "rightHeader": "PASSIF (المصادر)",
-      "leftRows": [{ "codeTag": "Cl.2", "label": "Immobilisations", "amount": "150 000 DH" }, { "codeTag": "Cl.5", "label": "Banque", "amount": "" }],
-      "rightRows": [{ "codeTag": "Cl.1", "label": "Capital", "amount": "200 000 DH" }],
-      "balanceCheckNote": "Σ ACTIF = Σ PASSIF"
-    },
-    {
-      "type": "mistake_xray",
-      "title": "كاشف الخطأ القاتل",
-      "trapLabel": "فخ متكرر",
-      "wrongWay": "اشنو كيدير الطالب بالغلط",
-      "whyWrong": "علاش هاد الحل غالط",
-      "rightWay": "الطريقة المضمونة 20/20",
-      "whyRight": "علاش هاد الطريقة صحيحة"
-    },
-    {
-      "type": "cheat_matrix",
-      "title": "مصفوفة القرار السريع",
-      "conditionHeader": "إلى لقيتي فـ التمرين",
-      "actionHeader": "دير هاد الخطوة مباشرة",
-      "codeHeader": "الحساب / القاعدة",
-      "rows": [{ "condition": "حالة معينة", "action": "الإجراء المباشر", "codeOrRule": "34551" }]
-    },
-    { "type": "analogy", "title": "تشبيه واقعي", "realWorld": "مثال من الواقع", "connection": "الرابط بالدرس" },
-    { "type": "flowchart", "title": "خطاطة", "direction": "horizontal", "nodes": [{ "label": "1", "sublabel": "وصف" }, { "label": "2", "sublabel": "وصف" }] },
-    { "type": "t_account", "title": "حساب T", "accountCode": "5141", "accountName": "Banque", "debitLabel": "Débit (+)", "creditLabel": "Crédit (-)", "debitItems": [{ "label": "Opération", "amount": "50 000 DH" }], "creditItems": [{ "label": "Paiement", "amount": "" }], "footerNote": "Solde = ........ DH" },
-    { "type": "calc_cascade", "title": "سلسلة الحساب", "rows": [{ "label": "Brut HT", "operator": "", "value": "100 000 DH" }, { "label": "Net", "operator": "=", "value": "", "isHighlight": true }] },
-    { "type": "quiz_hook", "title": "سؤال 3 ثواني", "question": "السؤال؟", "options": ["A", "B"], "correctIndex": null, "revealNote": "التصحيح التحت" },
-    { "type": "concept", "title": "الفكرة", "fr": "Définition FR", "darija": "شرح بالدارجة" },
-    { "type": "formula", "title": "القاعدة", "equation": "A = B + C", "note": "ملاحظة" },
-    { "type": "steps", "title": "الخطوات", "items": ["خطوة 1", "خطوة 2"] },
-    { "type": "comparison", "title": "مقارنة", "leftTitle": "1", "leftItems": ["أ"], "rightTitle": "2", "rightItems": ["ب"] },
-    { "type": "table", "title": "جدول", "dir": "ltr", "headers": ["Col 1", "Col 2"], "rows": [["Val", ""]] },
-    { "type": "practice", "title": "تطبيق بالقلم", "prompt": "السؤال", "answerSpaceLines": 4, "spaceStyle": "lined", "solutionHint": "تلميح" },
-    { "type": "callout", "kind": "trap", "title": "فخ الامتحان", "text": "تنبيه مهم" },
-    { "type": "vocab", "title": "مصطلحات", "items": [{ "fr": "Terme", "ar": "المعنى" }] }
-  ]
-}
-
-الموضوع المطلوب تصميم الورقة عليه: [اكتب عنوان الدرس هنا]`;
-
     try {
-      await navigator.clipboard.writeText(promptText);
+      await navigator.clipboard.writeText(generatedAiPrompt);
       setCopiedPrompt(true);
       setTimeout(() => setCopiedPrompt(false), 2400);
     } catch {
@@ -1132,59 +1214,103 @@ ${goalInstructions}
 
                 {/* Mode Switcher: Manual vs JSON */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                    <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                  <div className="mb-4 space-y-3 border-b border-slate-100 pb-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchMode("manual")}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                            editorMode === "manual"
+                              ? "bg-white text-blue-700 shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          <Pencil size={13} />
+                          التعبئة اليدوية
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSwitchMode("json")}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                            editorMode === "json"
+                              ? "bg-white text-blue-700 shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          <Code2 size={13} />
+                          كود JSON
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() => handleSwitchMode("manual")}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                          editorMode === "manual"
-                            ? "bg-white text-blue-700 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
+                        onClick={() => setShowPromptPreview((prev) => !prev)}
+                        className="text-[11px] font-bold text-blue-700 hover:underline whitespace-nowrap"
                       >
-                        <Pencil size={13} />
-                        التعبئة اليدوية
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchMode("json")}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                          editorMode === "json"
-                            ? "bg-white text-blue-700 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        <Code2 size={13} />
-                        كود JSON
+                        {showPromptPreview ? "إخفاء نص البرومبت" : "معاينة البرومبت"}
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <select
-                        value={promptGoal}
-                        onChange={(e) =>
-                          setPromptGoal(e.target.value as PromptGoalId)
-                        }
-                        aria-label="هدف البرومبت"
-                        className="h-8 max-w-[205px] rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-700 focus:border-blue-600 focus:outline-none"
-                      >
-                        {(Object.keys(PROMPT_GOAL_LABELS) as PromptGoalId[]).map(
-                          (gKey) => (
-                            <option key={gKey} value={gKey}>
-                              {PROMPT_GOAL_LABELS[gKey]}
-                            </option>
-                          )
-                        )}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyAiPrompt()}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
-                      >
-                        {copiedPrompt ? <Check size={13} /> : <Sparkles size={13} />}
-                        {copiedPrompt ? "تم نسخ البرومبت!" : "نسخ برومبت AI"}
-                      </button>
+                    {/* Smart Adaptive AI Prompt Generator */}
+                    <div className="rounded-xl border border-blue-200/80 bg-blue-50/60 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-blue-950">
+                          برومبت AI الذكي (حسب المادة {worksheet.moduleCode} وموضوع الدرس)
+                        </span>
+                        <span className="text-[10.5px] font-bold text-blue-700">
+                          يشمل كل البلوكات الـ 19
+                        </span>
+                      </div>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <select
+                          value={promptGoal}
+                          onChange={(e) =>
+                            setPromptGoal(e.target.value as PromptGoalId)
+                          }
+                          aria-label="نمط برومبت الذكاء الاصطناعي"
+                          className="h-9 w-full rounded-lg border border-blue-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                        >
+                          {(Object.keys(PROMPT_GOAL_LABELS) as PromptGoalId[]).map(
+                            (gKey) => (
+                              <option key={gKey} value={gKey}>
+                                {PROMPT_GOAL_LABELS[gKey]}
+                              </option>
+                            )
+                          )}
+                        </select>
+
+                        <input
+                          type="text"
+                          value={promptLessonTopic}
+                          onChange={(e) => setPromptLessonTopic(e.target.value)}
+                          placeholder="موضوع الدرس (مثال: مصادر القانون، 4P، الإهتلاك...)"
+                          className="h-9 w-full rounded-lg border border-blue-200 bg-white px-2.5 text-[11px] font-semibold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyAiPrompt()}
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
+                        >
+                          {copiedPrompt ? <Check size={13} /> : <Sparkles size={13} />}
+                          {copiedPrompt
+                            ? "تم نسخ البرومبت التكيفي بنجاح!"
+                            : "نسخ برومبت AI الاحترافي"}
+                        </button>
+                      </div>
+
+                      {showPromptPreview && (
+                        <textarea
+                          readOnly
+                          value={generatedAiPrompt}
+                          rows={10}
+                          className="mt-2 w-full rounded-lg border border-blue-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
+                        />
+                      )}
                     </div>
                   </div>
 

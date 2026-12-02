@@ -6,6 +6,11 @@
   -ms-overflow-style: none;
 }
 
+/* Fix html2canvas FontMetrics baseline measurement (Tailwind Preflight sets img { display: block }) */
+img[width="1"][height="1"][src^="data:image/gif;base64,R0lGODlhAQAB"] {
+  display: inline !important;
+}
+
 *::-webkit-scrollbar {
   display: none;
   width: 0;
