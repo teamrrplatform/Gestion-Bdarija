@@ -2431,24 +2431,7 @@ export async function buildPaginatedWorksheet(
   };
 }
 
-export function getWorksheetDriveFilename(data: WorksheetData): string {
-  const safeCode = (data.moduleCode || "SHEET")
-    .replace(/[/\\:*?"<>|]/g, "")
-    .trim();
-  const cleanTitle = (data.title || "ورقة عمل")
-    .replace(/[/\\:*?"<>|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 75);
-  return `Gestion Bdarija - ${safeCode} - ${cleanTitle || "Worksheet"}.pdf`;
-}
-
-async function renderWorksheetPdfDocument(data: WorksheetData): Promise<{
-  pdf: jsPDF;
-  localFilename: string;
-  driveFilename: string;
-  pageCount: number;
-}> {
+export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await Promise.race([
       document.fonts.ready,
@@ -2582,37 +2565,12 @@ async function renderWorksheetPdfDocument(data: WorksheetData): Promise<{
         .replace(/[^\w\s-]/g, "")
         .trim()
         .replace(/\s+/g, "-") || "video-worksheet";
-
-    return {
-      pdf,
-      localFilename: `Gestion-Bdarija-${safeCode}-${safeTitle}.pdf`,
-      driveFilename: getWorksheetDriveFilename(data),
-      pageCount: built.pageCount,
-    };
+    pdf.save(`Gestion-Bdarija-${safeCode}-${safeTitle}.pdf`);
   } finally {
     if (iframe.parentNode) {
       iframe.parentNode.removeChild(iframe);
     }
   }
-}
-
-export async function generateWorksheetPdfBlob(data: WorksheetData): Promise<{
-  blob: Blob;
-  filename: string;
-  pageCount: number;
-}> {
-  const { pdf, driveFilename, pageCount } = await renderWorksheetPdfDocument(data);
-  const blob = pdf.output("blob");
-  return {
-    blob,
-    filename: driveFilename,
-    pageCount,
-  };
-}
-
-export async function downloadWorksheetPdf(data: WorksheetData): Promise<void> {
-  const { pdf, localFilename } = await renderWorksheetPdfDocument(data);
-  pdf.save(localFilename);
 }
 
 export async function printWorksheetDirectly(data: WorksheetData): Promise<void> {
