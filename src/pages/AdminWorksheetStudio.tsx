@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
+import type { User as FirebaseUser } from "firebase/auth";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   BookOpen,
   Check,
+  CloudUpload,
   Code2,
   Copy,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
+  HardDrive,
   Instagram,
   Layers,
   Lock,
@@ -21,9 +26,11 @@ import {
   Printer,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -38,7 +45,9 @@ import {
   buildPaginatedWorksheet,
   createWorksheetBlockId,
   downloadWorksheetPdf,
+  generateWorksheetPdfBlob,
   generateWorksheetQrDataUrl,
+  getWorksheetDriveFilename,
   lessonToWorksheet,
   parseWorksheetJson,
   printWorksheetDirectly,
@@ -51,6 +60,21 @@ import {
   type WorksheetFrameStyle,
   type WorksheetThemeId,
 } from "../lib/worksheetPdf";
+import {
+  deleteDrivePdfFile,
+  downloadDrivePdfFile,
+  DriveAuthExpiredError,
+  ensureWorksheetDriveFolder,
+  findDrivePdfByNameInFolder,
+  initDriveAuth,
+  listDriveWorksheetPdfs,
+  logoutGoogleDrive,
+  overwriteDrivePdf,
+  signInWithGoogleDrive,
+  uploadNewDrivePdf,
+  WORKSHEET_DRIVE_FOLDER_NAME,
+  type DrivePdfFile,
+} from "../lib/googleDrive";
 import {
   fetchAllAdminLessons,
   fetchCurrentUserProfile,
@@ -394,6 +418,37 @@ export default function AdminWorksheetStudio() {
   const [printingPdf, setPrintingPdf] = useState(false);
   const [exportFeedback, setExportFeedback] = useState("");
 
+  // Google Drive Storage State
+  const [driveUser, setDriveUser] = useState<FirebaseUser | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [needsDriveAuth, setNeedsDriveAuth] = useState(true);
+  const [driveConnecting, setDriveConnecting] = useState(false);
+  const [driveFiles, setDriveFiles] = useState<DrivePdfFile[]>([]);
+  const [driveLoadingFiles, setDriveLoadingFiles] = useState(false);
+  const [driveUploading, setDriveUploading] = useState(false);
+  const [driveDownloadingId, setDriveDownloadingId] = useState<string | null>(
+    null
+  );
+  const [driveDeleting, setDriveDeleting] = useState(false);
+  const [driveSearch, setDriveSearch] = useState("");
+  const [driveCustomFilename, setDriveCustomFilename] = useState("");
+  const [driveError, setDriveError] = useState("");
+  const [driveSuccess, setDriveSuccess] = useState("");
+  const [pendingDeleteDriveFile, setPendingDeleteDriveFile] =
+    useState<DrivePdfFile | null>(null);
+  const [pendingOverwriteDrive, setPendingOverwriteDrive] = useState<{
+    existingFile: DrivePdfFile;
+    folderId: string;
+    payload: {
+      blob: Blob;
+      filename: string;
+      moduleCode: string;
+      title: string;
+      pageCount: number;
+    };
+  } | null>(null);
+
+  const drivePanelRef = useRef<HTMLElement | null>(null);
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [previewContainerWidth, setPreviewContainerWidth] = useState<number>(620);
 
@@ -439,6 +494,23 @@ export default function AdminWorksheetStudio() {
     return () => {
       subscription.unsubscribe();
     };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = initDriveAuth(
+      (user, token) => {
+        setDriveUser(user);
+        setDriveToken(token);
+        setNeedsDriveAuth(false);
+      },
+      () => {
+        setDriveUser(null);
+        setDriveToken(null);
+        setNeedsDriveAuth(true);
+        setDriveFiles([]);
+      }
+    );
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -966,6 +1038,259 @@ export default function AdminWorksheetStudio() {
       setPrintingPdf(false);
     }
   };
+
+  const handleDriveAuthFailure = (err: unknown, fallbackMessage: string) => {
+    if (err instanceof DriveAuthExpiredError) {
+      setDriveToken(null);
+      setNeedsDriveAuth(true);
+      setDriveError(err.message);
+    } else {
+      setDriveError(err instanceof Error ? err.message : fallbackMessage);
+    }
+  };
+
+  const refreshDriveFiles = async (tokenOverride?: string) => {
+    const activeToken = tokenOverride ?? driveToken;
+    if (!activeToken) {
+      setNeedsDriveAuth(true);
+      return;
+    }
+    setDriveLoadingFiles(true);
+    setDriveError("");
+    try {
+      const files = await listDriveWorksheetPdfs(activeToken);
+      setDriveFiles(files);
+    } catch (err) {
+      handleDriveAuthFailure(err, "تعذر جلب ملفات Google Drive.");
+    } finally {
+      setDriveLoadingFiles(false);
+    }
+  };
+
+  const handleGoogleDriveSignIn = async () => {
+    setDriveConnecting(true);
+    setDriveError("");
+    setDriveSuccess("");
+    try {
+      const { user, accessToken } = await signInWithGoogleDrive();
+      setDriveUser(user);
+      setDriveToken(accessToken);
+      setNeedsDriveAuth(false);
+      setDriveSuccess("تم ربط حساب Google Drive بنجاح!");
+      window.setTimeout(() => setDriveSuccess(""), 3500);
+      await refreshDriveFiles(accessToken);
+    } catch (err) {
+      setDriveError(
+        err instanceof Error
+          ? err.message
+          : "تعذر تسجيل الدخول إلى Google Drive."
+      );
+    } finally {
+      setDriveConnecting(false);
+    }
+  };
+
+  const handleGoogleDriveSignOut = async () => {
+    setDriveError("");
+    setDriveSuccess("");
+    await logoutGoogleDrive();
+    setDriveUser(null);
+    setDriveToken(null);
+    setDriveFiles([]);
+    setNeedsDriveAuth(true);
+  };
+
+  const handleSaveToGoogleDrive = async () => {
+    if (!driveToken || needsDriveAuth) {
+      setDriveError("سجل الدخول بحساب Google أولاً باش تحفظ الملف فـ Google Drive.");
+      drivePanelRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      return;
+    }
+
+    setDriveUploading(true);
+    setDriveError("");
+    setDriveSuccess("");
+    setExportFeedback("");
+    try {
+      const generated = await generateWorksheetPdfBlob(worksheet);
+      const rawCustom = driveCustomFilename
+        .trim()
+        .replace(/[/\\:*?"<>|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const targetFilename = rawCustom
+        ? rawCustom.toLowerCase().endsWith(".pdf")
+          ? rawCustom
+          : `${rawCustom}.pdf`
+        : generated.filename;
+
+      const folderId = await ensureWorksheetDriveFolder(driveToken);
+      const existingFile = await findDrivePdfByNameInFolder(
+        driveToken,
+        folderId,
+        targetFilename
+      );
+
+      const payload = {
+        blob: generated.blob,
+        filename: targetFilename,
+        moduleCode: worksheet.moduleCode,
+        title: worksheet.title,
+        pageCount: generated.pageCount,
+      };
+
+      if (existingFile) {
+        setPendingOverwriteDrive({
+          existingFile,
+          folderId,
+          payload,
+        });
+        return;
+      }
+
+      const uploaded = await uploadNewDrivePdf(driveToken, folderId, payload);
+      setDriveFiles((prev) => [
+        uploaded,
+        ...prev.filter((f) => f.id !== uploaded.id),
+      ]);
+      setDriveCustomFilename("");
+      const okMsg = `تم حفظ «${uploaded.name}» في Google Drive بنجاح.`;
+      setDriveSuccess(okMsg);
+      setExportFeedback(okMsg);
+      window.setTimeout(() => {
+        setDriveSuccess("");
+        setExportFeedback("");
+      }, 4500);
+    } catch (err) {
+      handleDriveAuthFailure(err, "تعذر رفع الملف إلى Google Drive.");
+    } finally {
+      setDriveUploading(false);
+    }
+  };
+
+  const handleConfirmOverwriteDrive = async () => {
+    if (!pendingOverwriteDrive || !driveToken) return;
+    const { existingFile, payload } = pendingOverwriteDrive;
+    setDriveUploading(true);
+    setDriveError("");
+    try {
+      const updated = await overwriteDrivePdf(
+        driveToken,
+        existingFile.id,
+        payload
+      );
+      setPendingOverwriteDrive(null);
+      setDriveFiles((prev) => [
+        updated,
+        ...prev.filter((f) => f.id !== updated.id),
+      ]);
+      setDriveCustomFilename("");
+      const okMsg = `تم تحديث الملف «${updated.name}» في Google Drive.`;
+      setDriveSuccess(okMsg);
+      setExportFeedback(okMsg);
+      window.setTimeout(() => {
+        setDriveSuccess("");
+        setExportFeedback("");
+      }, 4500);
+    } catch (err) {
+      setPendingOverwriteDrive(null);
+      handleDriveAuthFailure(err, "تعذر تحديث الملف في Google Drive.");
+    } finally {
+      setDriveUploading(false);
+    }
+  };
+
+  const handleSaveAsNewCopyDrive = async () => {
+    if (!pendingOverwriteDrive || !driveToken) return;
+    const { folderId, payload } = pendingOverwriteDrive;
+    const now = new Date();
+    const stamp = `${String(now.getHours()).padStart(2, "0")}${String(
+      now.getMinutes()
+    ).padStart(2, "0")}`;
+    const baseName = payload.filename.replace(/\.pdf$/i, "");
+    const copyName = `${baseName} (${stamp}).pdf`;
+
+    setDriveUploading(true);
+    setDriveError("");
+    try {
+      const uploaded = await uploadNewDrivePdf(driveToken, folderId, {
+        ...payload,
+        filename: copyName,
+      });
+      setPendingOverwriteDrive(null);
+      setDriveFiles((prev) => [
+        uploaded,
+        ...prev.filter((f) => f.id !== uploaded.id),
+      ]);
+      setDriveCustomFilename("");
+      const okMsg = `تم حفظ نسخة جديدة «${uploaded.name}» في Google Drive.`;
+      setDriveSuccess(okMsg);
+      setExportFeedback(okMsg);
+      window.setTimeout(() => {
+        setDriveSuccess("");
+        setExportFeedback("");
+      }, 4500);
+    } catch (err) {
+      setPendingOverwriteDrive(null);
+      handleDriveAuthFailure(err, "تعذر حفظ النسخة الجديدة في Google Drive.");
+    } finally {
+      setDriveUploading(false);
+    }
+  };
+
+  const handleDownloadDriveFile = async (file: DrivePdfFile) => {
+    if (!driveToken) {
+      setNeedsDriveAuth(true);
+      return;
+    }
+    setDriveDownloadingId(file.id);
+    setDriveError("");
+    try {
+      await downloadDrivePdfFile(driveToken, file.id, file.name);
+    } catch (err) {
+      handleDriveAuthFailure(err, "تعذر تحميل الملف من Google Drive.");
+    } finally {
+      setDriveDownloadingId(null);
+    }
+  };
+
+  const handleConfirmDeleteDriveFile = async () => {
+    if (!pendingDeleteDriveFile || !driveToken) return;
+    const target = pendingDeleteDriveFile;
+    setDriveDeleting(true);
+    setDriveError("");
+    try {
+      await deleteDrivePdfFile(driveToken, target.id);
+      setDriveFiles((prev) => prev.filter((f) => f.id !== target.id));
+      setPendingDeleteDriveFile(null);
+      setDriveSuccess(`تم حذف «${target.name}» من Google Drive.`);
+      window.setTimeout(() => setDriveSuccess(""), 3500);
+    } catch (err) {
+      setPendingDeleteDriveFile(null);
+      handleDriveAuthFailure(err, "تعذر حذف الملف من Google Drive.");
+    } finally {
+      setDriveDeleting(false);
+    }
+  };
+
+  const defaultDriveFilename = useMemo(
+    () => getWorksheetDriveFilename(worksheet),
+    [worksheet]
+  );
+
+  const filteredDriveFiles = useMemo(() => {
+    const q = driveSearch.trim().toLowerCase();
+    if (!q) return driveFiles;
+    return driveFiles.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        (f.appProperties?.moduleCode ?? "").toLowerCase().includes(q) ||
+        (f.appProperties?.title ?? "").toLowerCase().includes(q)
+    );
+  }, [driveFiles, driveSearch]);
 
   const previewScale = useMemo(() => {
     const available = Math.max(260, previewContainerWidth - 24);
@@ -3931,8 +4256,8 @@ export default function AdminWorksheetStudio() {
                 </section>
               </div>
 
-              {/* Left Column: Live A4 WYSIWYG Preview & Export Actions */}
-              <div className="lg:sticky lg:top-20 lg:col-span-7">
+              {/* Left Column: Live A4 WYSIWYG Preview, Export Actions & Google Drive Archive */}
+              <div className="space-y-5 lg:col-span-7">
                 <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div>
@@ -3952,7 +4277,7 @@ export default function AdminWorksheetStudio() {
                       <button
                         type="button"
                         onClick={() => void handlePrintNow()}
-                        disabled={printingPdf || downloadingPdf}
+                        disabled={printingPdf || downloadingPdf || driveUploading}
                         className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap"
                       >
                         <Printer size={15} className="text-blue-600" />
@@ -3962,11 +4287,29 @@ export default function AdminWorksheetStudio() {
                       <button
                         type="button"
                         onClick={() => void handleDownloadPdf()}
-                        disabled={downloadingPdf || printingPdf}
+                        disabled={downloadingPdf || printingPdf || driveUploading}
                         className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60 whitespace-nowrap"
                       >
                         <Download size={15} />
                         {downloadingPdf ? "جاري إنشاء PDF..." : "تحميل PDF للطباعة"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveToGoogleDrive()}
+                        disabled={driveUploading || downloadingPdf || printingPdf}
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {driveUploading ? (
+                          <RefreshCw size={15} className="animate-spin" />
+                        ) : (
+                          <CloudUpload size={15} />
+                        )}
+                        {driveUploading
+                          ? "جاري الحفظ فـ Drive..."
+                          : needsDriveAuth || !driveToken
+                          ? "حفظ في Google Drive"
+                          : "حفظ فـ Drive"}
                       </button>
                     </div>
                   </div>
@@ -4032,11 +4375,438 @@ export default function AdminWorksheetStudio() {
                     )}
                   </div>
                 </section>
+
+                {/* Google Drive Storage & Saved PDFs Library */}
+                <section
+                  ref={drivePanelRef}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <HardDrive size={18} />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-black text-slate-900">
+                          أرشيف Google Drive — ملفات الـ PDF المحفوظة
+                        </h2>
+                        <p className="text-[11px] text-slate-500">
+                          مجلد التخزين:{" "}
+                          <span dir="ltr" className="font-mono-num font-bold text-slate-700">
+                            {WORKSHEET_DRIVE_FOLDER_NAME}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {!needsDriveAuth && driveToken && driveUser && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          dir="ltr"
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                        >
+                          {driveUser.email || driveUser.displayName || "Google Account"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void refreshDriveFiles()}
+                          disabled={driveLoadingFiles}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            size={12}
+                            className={driveLoadingFiles ? "animate-spin" : ""}
+                          />
+                          تحديث
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleGoogleDriveSignOut()}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                        >
+                          <LogOut size={12} />
+                          فصل الحساب
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {driveError && (
+                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-800">
+                      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                      <span>{driveError}</span>
+                    </div>
+                  )}
+
+                  {driveSuccess && (
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
+                      <Check size={15} className="shrink-0" />
+                      <span>{driveSuccess}</span>
+                    </div>
+                  )}
+
+                  {needsDriveAuth || !driveToken ? (
+                    <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-blue-200 bg-blue-50/40 px-4 py-6 text-center">
+                      <FolderOpen size={28} className="mb-2 text-blue-600" />
+                      <h3 className="text-sm font-black text-slate-900">
+                        ربط الحساب مع Google Drive
+                      </h3>
+                      <p className="mt-1 max-w-md text-xs leading-6 text-slate-600">
+                        سجل الدخول بحساب Google باش تخزن أوراق الـ PDF لي كتقاد هنا مباشرة فـ Google Drive وتلقاهم محفوظين وقتما احتاجيتي تعاود تحميلهم أو طباعتهم.
+                      </p>
+                      <div dir="ltr" className="mt-4">
+                        <button
+                          type="button"
+                          onClick={() => void handleGoogleDriveSignIn()}
+                          disabled={driveConnecting}
+                          className="gsi-material-button"
+                        >
+                          <div className="gsi-material-button-state" />
+                          <div className="gsi-material-button-content-wrapper">
+                            <div className="gsi-material-button-icon">
+                              <svg
+                                version="1.1"
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 48 48"
+                                style={{ display: "block" }}
+                              >
+                                <path
+                                  fill="#EA4335"
+                                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                                />
+                                <path
+                                  fill="#4285F4"
+                                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                                />
+                                <path
+                                  fill="#FBBC05"
+                                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                                />
+                                <path
+                                  fill="#34A853"
+                                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                                />
+                                <path fill="none" d="M0 0h48v48H0z" />
+                              </svg>
+                            </div>
+                            <span className="gsi-material-button-contents">
+                              {driveConnecting
+                                ? "جاري الربط..."
+                                : "Sign in with Google"}
+                            </span>
+                            <span style={{ display: "none" }}>
+                              Sign in with Google
+                            </span>
+                          </div>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-4">
+                      {/* Save Current Worksheet to Drive Bar */}
+                      <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-3">
+                        <label className="mb-1.5 block text-xs font-black text-slate-800">
+                          اسم ملف الـ PDF قبل التخزين في Google Drive:
+                        </label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            value={driveCustomFilename}
+                            onChange={(e) => setDriveCustomFilename(e.target.value)}
+                            placeholder={defaultDriveFilename}
+                            className="h-9 flex-1 rounded-lg border border-blue-200 bg-white px-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveToGoogleDrive()}
+                            disabled={driveUploading}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                          >
+                            {driveUploading ? (
+                              <RefreshCw size={14} className="animate-spin" />
+                            ) : (
+                              <CloudUpload size={14} />
+                            )}
+                            {driveUploading
+                              ? "جاري الرفع..."
+                              : "تخزين الورقة الحالية في Drive"}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Search & Saved PDFs List */}
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-black text-slate-800">
+                            الملفات المحفوظة ({filteredDriveFiles.length})
+                          </span>
+                          <div className="relative w-full sm:w-64">
+                            <Search
+                              size={13}
+                              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                            />
+                            <input
+                              type="text"
+                              value={driveSearch}
+                              onChange={(e) => setDriveSearch(e.target.value)}
+                              placeholder="بحث بالاسم أو رمز الموديل..."
+                              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pr-8 pl-2.5 text-xs text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {driveLoadingFiles ? (
+                          <div className="flex items-center justify-center py-8 text-xs font-bold text-slate-500">
+                            <RefreshCw size={16} className="ml-2 animate-spin text-blue-600" />
+                            جاري تحميل ملفاتك من Google Drive...
+                          </div>
+                        ) : filteredDriveFiles.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-xs font-semibold text-slate-500">
+                            {driveFiles.length === 0
+                              ? "مازال ما خزنتي حتى ملف PDF هنا. ضغط على «تخزين الورقة الحالية في Drive» باش تحفظ أول ورقة."
+                              : "ما كاين حتى ملف كيطابق البحث ديالك."}
+                          </div>
+                        ) : (
+                          <div className="max-h-80 space-y-2 overflow-y-auto pl-0.5">
+                            {filteredDriveFiles.map((file) => {
+                              const sizeKb = file.size
+                                ? `${Math.max(
+                                    1,
+                                    Math.round(Number(file.size) / 1024)
+                                  )} KB`
+                                : "";
+                              const dateLabel = file.modifiedTime
+                                ? new Date(file.modifiedTime).toLocaleDateString(
+                                    "fr-MA",
+                                    {
+                                      day: "2-digit",
+                                      month: "2-digit",
+                                      year: "numeric",
+                                    }
+                                  )
+                                : "";
+                              const modCode = file.appProperties?.moduleCode;
+
+                              return (
+                                <div
+                                  key={file.id}
+                                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 transition-colors hover:border-blue-200 hover:bg-white"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <FileText
+                                        size={15}
+                                        className="shrink-0 text-red-600"
+                                      />
+                                      <p className="truncate text-xs font-black text-slate-900">
+                                        {file.name}
+                                      </p>
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] font-semibold text-slate-500">
+                                      {modCode && (
+                                        <span
+                                          dir="ltr"
+                                          className="rounded bg-blue-100 px-1.5 py-0.5 font-mono-num font-bold text-blue-800"
+                                        >
+                                          {modCode}
+                                        </span>
+                                      )}
+                                      {sizeKb && (
+                                        <span dir="ltr" className="font-mono-num">
+                                          {sizeKb}
+                                        </span>
+                                      )}
+                                      {dateLabel && (
+                                        <span dir="ltr" className="font-mono-num">
+                                          {dateLabel}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleDownloadDriveFile(file)
+                                      }
+                                      disabled={driveDownloadingId === file.id}
+                                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                                    >
+                                      {driveDownloadingId === file.id ? (
+                                        <RefreshCw
+                                          size={12}
+                                          className="animate-spin"
+                                        />
+                                      ) : (
+                                        <Download size={12} />
+                                      )}
+                                      تحميل
+                                    </button>
+
+                                    {file.webViewLink && (
+                                      <a
+                                        href={file.webViewLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                      >
+                                        <ExternalLink size={12} />
+                                        فتح
+                                      </a>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setPendingDeleteDriveFile(file)}
+                                      title="حذف من Google Drive"
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
               </div>
             </div>
           </>
         )}
       </main>
+
+      {/* Mandatory Confirmation Modal: Overwrite vs Save Copy in Google Drive */}
+      {pendingOverwriteDrive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    ملف بنفس الاسم موجود في Google Drive
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    تأكيد قبل التعديل أو الاستبدال
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingOverwriteDrive(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+              {pendingOverwriteDrive.existingFile.name}
+            </p>
+            <p className="mt-2.5 text-xs leading-6 text-slate-600">
+              كاين ديجا ملف بهاد الاسم داخل مجلد Google Drive. واش بغيتي تعوّض محتوى الملف الموجود بالنسخة الجديدة، ولا تحفظو كملف مستقل بوقت جديد؟
+            </p>
+
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => void handleConfirmOverwriteDrive()}
+                disabled={driveUploading}
+                className="inline-flex h-9 flex-1 items-center justify-center rounded-lg bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {driveUploading ? "جاري التحديث..." : "تأكيد الاستبدال والتحديث"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveAsNewCopyDrive()}
+                disabled={driveUploading}
+                className="inline-flex h-9 flex-1 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+              >
+                حفظ كنسخة جديدة
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingOverwriteDrive(null)}
+                disabled={driveUploading}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mandatory Confirmation Modal: Delete File from Google Drive */}
+      {pendingDeleteDriveFile && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    تأكيد الحذف من Google Drive
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    هاد العملية غتحيد الملف من Drive ديالك
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDriveFile(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="mt-3 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-bold text-red-900">
+              {pendingDeleteDriveFile.name}
+            </p>
+            <p className="mt-2.5 text-xs leading-6 text-slate-600">
+              واش متأكد بغيتي تحذف هاد ملف الـ PDF نهائياً من حسابك في Google Drive؟
+            </p>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDriveFile(null)}
+                disabled={driveDeleting}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteDriveFile()}
+                disabled={driveDeleting}
+                className="inline-flex h-9 items-center justify-center rounded-lg bg-red-600 px-4 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {driveDeleting ? "جاري الحذف..." : "تأكيد الحذف"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
