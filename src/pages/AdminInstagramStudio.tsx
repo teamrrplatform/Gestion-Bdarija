@@ -96,9 +96,29 @@ const ACCOUNTING_MODULE_CONTEXT: Record<string, string> = {
 - ركز على التطبيق العملي داخل برمجيات التدبير والمحاسبة: إنشاء الملف، ضبط Journaux (AC, VT, BQ, CA)، حسابات Plan Comptable، رموز TVA، وإدخال الفواتير والقيود الآلية (Devis → Bon de livraison → Facture → Règlement).`,
 };
 
-type StudioTrackTab = "accounting" | "general";
+type StudioTrackTab = "accounting" | "general" | "lesson_summary";
 type IgPromptMode = "carousel_mini_lesson" | "single_mini_lesson";
 type AcctTableFocus = "auto" | "journal_t" | "bilan" | "table_calc";
+type LessonSummaryLayoutChoice =
+  | "auto"
+  | "tip_card"
+  | "roadmap"
+  | "mini_lesson"
+  | "versus_trap"
+  | "acct_table"
+  | "acct_journal"
+  | "acct_bilan";
+
+const LESSON_SUMMARY_LAYOUT_LABELS: Record<LessonSummaryLayoutChoice, string> = {
+  auto: "اختيار ذكي ومرن حسب محتوى الدرس (موصى به)",
+  tip_card: "بطاقة ركائز وخلاصة (3-4 نقط ذهبية)",
+  roadmap: "خريطة خطوات ومراحل الدرس (01 → 04)",
+  mini_lesson: "منطق مبسط + قاعدة/تطبيق (بطاقتان)",
+  versus_trap: "مقارنة / خطأ شائع ❌ مقابل الصواب ✅",
+  acct_table: "جدول خلاصة محاسبي/إحصائي",
+  acct_journal: "قيد يومي نموذجي (Livre-Journal)",
+  acct_bilan: "هيكل الميزانية (Bilan Actif / Passif)",
+};
 
 const ACCT_FOCUS_LABELS: Record<AcctTableFocus, string> = {
   auto: "اختيار ذكي للجدول المناسب للدرس",
@@ -417,6 +437,102 @@ ${cleanNotes ? `- نص مرجعي من البوليكوب / التمرين لل�
 }`;
 }
 
+function buildLessonJsonToSummaryPrompt(options: {
+  lessonJson: string;
+  layoutChoice: LessonSummaryLayoutChoice;
+  format: InstagramFormatId;
+  theme: InstagramThemeId;
+}): string {
+  const safeFormat =
+    options.format === "reels_cover" ? "post_portrait" : options.format;
+  const trimmedLesson = options.lessonJson.trim();
+
+  const layoutInstruction =
+    options.layoutChoice === "auto"
+      ? `اختيار التخطيط الأنسب تلقائياً ("layout"):
+حلل طبيعة الدرس أولاً ثم اختر التخطيط الوحيد الذي يخدم محتواه بأعلى وضوح بصري:
+- "tip_card": إذا كان الدرس يقدم 3 أو 4 أفكار رئيسية، قواعد، مفاهيم مترابطة، أو مصطلحات أساسية (الأكثر مرونة).
+- "roadmap": إذا كان الدرس يشرح مراحل متسلسلة، خطوات منهجية، أو مسار حل تمرين (01 ← 04).
+- "mini_lesson": إذا كان الدرس يركز على فكرة/منطق واحد مركزي (point1 و point2) + قاعدة أو مثال تطبيقي واحد (point3 و point4).
+- "versus_trap": إذا كان قلب الدرس عبارة عن مقارنة بين مفهومين أو تصحيح خطأ شائع في الامتحان (point1 = الخطأ، point2 و point3 = الصواب).
+- "acct_table" أو "acct_journal" أو "acct_bilan": استعملها فقط إذا كان قلب الدرس بأكمله هو جدول حسابي/معادلة/قيد يومي/ميزانية واحدة (وفي هذه الحالة اجعل highlightBox و point1..point4 فارغة "" واملأ accountingData).`
+      : `التزم إجبارياً بهذا التخطيط: "layout": "${options.layoutChoice}".${
+          options.layoutChoice.startsWith("acct_")
+            ? ` (بما أنه تخطيط جدول محاسبي، اجعل highlightBox و point1..point4 فارغة "" واملأ كائن "accountingData" بدقة مع التحقق الحسابي).`
+            : ""
+        }`;
+
+  const schemaExample = options.layoutChoice.startsWith("acct_")
+    ? `{
+  "format": "${safeFormat}",
+  "theme": "${options.theme}",
+  "layout": "${options.layoutChoice}",
+  "badgeText": "رمز الموديل · ملخص الدرس",
+  "headline": "عنوان قصير ومباشر يلخص موضوع الدرس",
+  "highlightBox": "",
+  "point1": "",
+  "point2": "",
+  "point3": "",
+  "point4": "",
+  "ctaText": "ملخص بصري للدرس · تابع الشرح التفاعلي فالأسفل ▼",
+  "handleText": "@gestionbdarija",
+  "accountingData": {
+    "dateOrCode": "عنوان مختصر للجدول أو العملية",
+    "leftTitle": "Débit (+) أو ACTIF",
+    "rightTitle": "Crédit (-) أو PASSIF",
+    "headers": ["Col1", "Col2", "Col3", "Col4"],
+    "rows": [
+      { "side": "D", "col1": "...", "col2": "...", "col3": "...", "col4": "" }
+    ],
+    "summaryLine": "النتيجة أو قاعدة التوازن",
+    "darijaNote": "خلاصة الأستاذ بالدارجة في جملة أو جملتين توضح الفكرة الأساسية للدرس."
+  }
+}`
+    : `{
+  "format": "${safeFormat}",
+  "theme": "${options.theme}",
+  "layout": "tip_card | roadmap | mini_lesson | versus_trap | acct_table | acct_journal | acct_bilan",
+  "badgeText": "رمز الموديل · ملخص الدرس",
+  "headline": "عنوان واضح وقوي يلخص شنو غيتقن الطالب فهاد الدرس (8-12 كلمة)",
+  "highlightBox": "أهم قاعدة ذهبية أو معادلة أو هدف محوري للدرس في سطر واحد",
+  "point1": "الركيزة / الخطوة / الفكرة 1 (واضحة ومختصرة بالدارجة + المصطلح الرسمي)",
+  "point2": "الركيزة / الخطوة / الفكرة 2",
+  "point3": "الركيزة / الخطوة / الفكرة 3 (أو مثال رقمي/تطبيقي سريع)",
+  "point4": "الركيزة 4 أو تنبيه فخ الامتحان (أو \"\" في versus_trap)",
+  "ctaText": "خريطة الدرس الشاملة · تابع الشرح التفاعلي فالأسفل ▼",
+  "handleText": "@gestionbdarija"
+}
+(ملاحظة: فقط إذا اخترت "layout" من نوع "acct_table" أو "acct_journal" أو "acct_bilan"، اجعل highlightBox و point1..point4 فارغة "" وأضف كائن "accountingData": { "dateOrCode", "leftTitle", "rightTitle", "headers", "rows", "summaryLine", "darijaNote" }).`;
+
+  return `أنت خبير تصميم تعليمي وأستاذ مغربي متخصص في التسيير والمحاسبة والقانون والتسويق واللغات لمنصة "Gestion Bdarija".
+
+المهمة الوحيدة المطلوبة منك:
+اقرأ كود JSON ديال الدرس أسفله (مهما كان الموديل أو المادة أو البنية)، ولخّصه في **صورة واحدة فقط (ملخص بصري احترافي بهوية المنصة)** تُعرض في **بداية الدرس** لتُظهر للطالب جودة المحتوى وتمنحه نظرة شاملة ومركزة قبل بدء القراءة.
+
+قواعد تحليل محتوى JSON الدرس (بغض النظر عن المحتوى):
+1. استخرج تلقائياً: رمز الموديل ("module")، عنوان الدرس ("title")، والوصف ("subtitle_darija").
+2. اقرأ جميع العقد في "nodes" واستخرج الزبدة التعليمية فقط من: "messages" ("fr", "darija", "formula", "vocab", "comparison", "table", "steps", "example", "important", "trap", "calculationMatrix", "analogy", "roleplay").
+3. تجاهل أزرار الاختيارات والاختبارات التفاعلية ("choices", "wrong_feedback", "expected_answer", "confidenceCheck", "revealCard") لأن الهدف هنا هو **ملخص الدرس البصري** وليس حل الكويز.
+4. التزم بأسلوب المنصة: دارجة مغربية دافئة ومباشرة للفهم السريع + الحفاظ على المصطلحات والقواعد الرسمية بالفرنسية (أو الإنجليزية إذا كان الموديل EN-PRO) كما تأتي في الامتحان.
+
+${layoutInstruction}
+
+قيود المقاسات باش تطلع الصورة نقية 100% بلا تقطيع النص:
+- "badgeText": قصير جداً، بصيغة "[CODE] · ملخص الدرس" (مثال: "M104 · ملخص الدرس").
+- "headline": بين 6 و 12 كلمة كحد أقصى.
+- "highlightBox": سطر واحد مركز (القاعدة الأم أو الفكرة الرئيسية).
+- كل نقطة من "point1" إلى "point4": مركزة ومختصرة (12 إلى 22 كلمة كحد أقصى للنقطة) لتبقى مقروءة بوضوح على شاشة الهاتف.
+- "ctaText": عبارة مناسبة لبداية الدرس داخل المنصة (تجنب عبارات إنستغرام مثل "الرابط فالبايو").
+
+أجب بـ Strict JSON فقط (كائن واحد Single Object بدون مصفوفة slides، وبدون \`\`\`json وبدون أي نص إضافي قبل أو بعد الكود):
+${schemaExample}
+
+كود JSON ديال الدرس المطلوب تلخيصه:
+"""
+${trimmedLesson || "[لصّق كود JSON الكامل ديال الدرس هنا]"}
+"""`;
+}
+
 export default function AdminInstagramStudio() {
   const [session, setSession] = useState<Session | null>(null);
   const [currentProfile, setCurrentProfile] = useState<StudentProfileRecord | null>(null);
@@ -440,6 +556,9 @@ export default function AdminInstagramStudio() {
   const [acctFocus, setAcctFocus] = useState<AcctTableFocus>("auto");
   const [promptTopic, setPromptTopic] = useState<string>("");
   const [promptSourceNotes, setPromptSourceNotes] = useState<string>("");
+  const [lessonJsonInput, setLessonJsonInput] = useState<string>("");
+  const [summaryLayoutMode, setSummaryLayoutMode] =
+    useState<LessonSummaryLayoutChoice>("auto");
   const [showPromptPreview, setShowPromptPreview] = useState<boolean>(false);
 
   const serializeSlidesForJson = (items: InstagramDesignState[]) => {
@@ -512,6 +631,12 @@ export default function AdminInstagramStudio() {
 
   const switchTrackTab = (nextTrack: StudioTrackTab) => {
     setStudioTrack(nextTrack);
+    if (nextTrack === "lesson_summary") {
+      if (design.format === "reels_cover") {
+        updateCurrentSlide((prev) => ({ ...prev, format: "post_portrait" }));
+      }
+      return;
+    }
     if (nextTrack === "accounting") {
       if (!ACCOUNTING_MODULES.some((m) => m.code === promptModuleCode)) {
         setPromptModuleCode("M104");
@@ -850,20 +975,50 @@ export default function AdminInstagramStudio() {
     }
   };
 
+  const parsedLessonInfo = useMemo(() => {
+    const raw = lessonJsonInput.trim();
+    if (!raw) return null;
+    try {
+      const clean = raw
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      const obj = JSON.parse(clean) as Record<string, unknown>;
+      if (!obj || typeof obj !== "object") return { valid: false as const };
+      const mod = typeof obj.module === "string" ? obj.module.trim() : "";
+      const title = typeof obj.title === "string" ? obj.title.trim() : "";
+      const nodesCount = Array.isArray(obj.nodes) ? obj.nodes.length : 0;
+      if (!mod && !title && nodesCount === 0) return { valid: false as const };
+      return { valid: true as const, module: mod, title, nodesCount };
+    } catch {
+      return { valid: false as const };
+    }
+  }, [lessonJsonInput]);
+
   const generatedPrompt = useMemo(
     () =>
-      buildInstagramMiniLessonPrompt({
-        track: studioTrack,
-        mode: promptMode,
-        moduleCode: promptModuleCode,
-        acctFocus,
-        topic: promptTopic,
-        sourceNotes: promptSourceNotes,
-        format: design.format,
-        theme: design.theme,
-      }),
+      studioTrack === "lesson_summary"
+        ? buildLessonJsonToSummaryPrompt({
+            lessonJson: lessonJsonInput,
+            layoutChoice: summaryLayoutMode,
+            format: design.format,
+            theme: design.theme,
+          })
+        : buildInstagramMiniLessonPrompt({
+            track: studioTrack,
+            mode: promptMode,
+            moduleCode: promptModuleCode,
+            acctFocus,
+            topic: promptTopic,
+            sourceNotes: promptSourceNotes,
+            format: design.format,
+            theme: design.theme,
+          }),
     [
       studioTrack,
+      lessonJsonInput,
+      summaryLayoutMode,
       promptMode,
       promptModuleCode,
       acctFocus,
@@ -1134,31 +1289,43 @@ export default function AdminInstagramStudio() {
               </div>
             </div>
 
-            {/* Track Switcher: Accounting vs General Subjects */}
-            <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2">
+            {/* Track Switcher: Accounting vs General Subjects vs Lesson JSON Summary */}
+            <div className="mb-5 grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => switchTrackTab("accounting")}
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black transition-colors sm:text-sm ${
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-black transition-colors sm:text-sm ${
                   studioTrack === "accounting"
                     ? "bg-emerald-600 text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                <Calculator size={16} />
-                <span>قسم المحاسبة والإحصاء (جداول CGNC + برومبت في سياق المادة)</span>
+                <Calculator size={16} className="shrink-0" />
+                <span>قسم المحاسبة والإحصاء (جداول CGNC)</span>
               </button>
               <button
                 type="button"
                 onClick={() => switchTrackTab("general")}
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black transition-colors sm:text-sm ${
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-black transition-colors sm:text-sm ${
                   studioTrack === "general"
                     ? "bg-blue-600 text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                <Sparkles size={16} />
-                <span>باقي المواد (التدبير · القانون · التسويق · اللغات)</span>
+                <Sparkles size={16} className="shrink-0" />
+                <span>باقي المواد (التدبير · القانون · اللغات)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => switchTrackTab("lesson_summary")}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-black transition-colors sm:text-sm ${
+                  studioTrack === "lesson_summary"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <BookOpen size={16} className="shrink-0" />
+                <span>صورة ملخص بداية الدرس (من JSON)</span>
               </button>
             </div>
 
@@ -1198,133 +1365,248 @@ export default function AdminInstagramStudio() {
                 </div>
 
                 {/* Context-Aware AI Prompt Generator */}
-                <div
-                  className={`rounded-xl border p-3.5 space-y-2.5 ${
-                    studioTrack === "accounting"
-                      ? "border-emerald-200 bg-emerald-50/60"
-                      : "border-blue-200/80 bg-blue-50/60"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900">
-                      {studioTrack === "accounting" ? (
-                        <Table2 size={14} className="text-emerald-700" />
-                      ) : (
-                        <Sparkles size={14} className="text-blue-600" />
-                      )}
-                      {studioTrack === "accounting"
-                        ? `برومبت المحاسبة في سياق ${promptModuleCode} (CGNC + جداول)`
-                        : "برومبت إنشاء درس مصغر (أستاذ AI)"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowPromptPreview((prev) => !prev)}
-                      className="text-[11px] font-bold text-blue-700 hover:underline"
-                    >
-                      {showPromptPreview ? "إخفاء النص" : "معاينة البرومبت"}
-                    </button>
-                  </div>
+                {studioTrack === "lesson_summary" ? (
+                  <div className="space-y-2.5 rounded-xl border border-slate-300 bg-slate-50 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900">
+                        <BookOpen size={14} className="text-blue-600" />
+                        <span>برومبت ملخص بداية الدرس (من JSON الدرس)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPromptPreview((prev) => !prev)}
+                        className="text-[11px] font-bold text-blue-700 hover:underline"
+                      >
+                        {showPromptPreview ? "إخفاء النص" : "معاينة البرومبت"}
+                      </button>
+                    </div>
 
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <select
-                      value={promptMode}
-                      onChange={(e) => setPromptMode(e.target.value as IgPromptMode)}
-                      aria-label="نوع المنشور"
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
-                    >
-                      <option value="carousel_mini_lesson">
-                        كاروسيل درس مصغر (5 سلايدات)
-                      </option>
-                      <option value="single_mini_lesson">
-                        {studioTrack === "accounting"
-                          ? "بوست جدول محاسبي واحد (سلايد 1)"
-                          : "بوست تعليمي واحد (سلايد 1)"}
-                      </option>
-                    </select>
+                    <p className="text-[11px] leading-5 text-slate-600">
+                      لصّق كود JSON ديال أي درس (محاسبة، تدبير، قانون، لغات...)، انسخ البرومبت وصيفطو لـ AI، ومن بعد لصّق الجواب فـ{" "}
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchEditorMode("json")}
+                        className="font-extrabold text-blue-700 underline"
+                      >
+                        توليد عبر AI / JSON
+                      </button>{" "}
+                      وحمّل صورة الملخص بهوية المنصة.
+                    </p>
 
                     <select
-                      value={promptModuleCode}
-                      onChange={(e) => setPromptModuleCode(e.target.value)}
-                      aria-label="اختيار الموديل"
+                      value={summaryLayoutMode}
+                      onChange={(e) =>
+                        setSummaryLayoutMode(
+                          e.target.value as LessonSummaryLayoutChoice
+                        )
+                      }
+                      aria-label="أسلوب صورة ملخص الدرس"
                       className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
                     >
-                      {selectableModules.map((m) => (
-                        <option key={m.code} value={m.code}>
-                          {m.code} — {m.name_ar}
+                      {(
+                        Object.keys(
+                          LESSON_SUMMARY_LAYOUT_LABELS
+                        ) as LessonSummaryLayoutChoice[]
+                      ).map((lk) => (
+                        <option key={lk} value={lk}>
+                          التخطيط: {LESSON_SUMMARY_LAYOUT_LABELS[lk]}
                         </option>
                       ))}
                     </select>
-                  </div>
 
-                  {studioTrack === "accounting" && (
-                    <select
-                      value={acctFocus}
-                      onChange={(e) => setAcctFocus(e.target.value as AcctTableFocus)}
-                      aria-label="نوع الجدول المحاسبي المطلوب"
-                      className="h-9 w-full rounded-lg border border-emerald-200 bg-white px-2.5 text-[11px] font-bold text-emerald-950 focus:border-emerald-600 focus:outline-none"
-                    >
-                      {(Object.keys(ACCT_FOCUS_LABELS) as AcctTableFocus[]).map(
-                        (fk) => (
-                          <option key={fk} value={fk}>
-                            الجدول المطلوب: {ACCT_FOCUS_LABELS[fk]}
-                          </option>
-                        )
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="lesson-json-summary-input"
+                          className="text-[11px] font-bold text-slate-700"
+                        >
+                          كود JSON ديال الدرس (اختياري — تقدر تلصقو هنا أو مباشرة مع البرومبت)
+                        </label>
+                        {lessonJsonInput.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setLessonJsonInput("")}
+                            className="text-[11px] font-bold text-red-600 hover:underline"
+                          >
+                            مسح
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        id="lesson-json-summary-input"
+                        dir="ltr"
+                        rows={4}
+                        value={lessonJsonInput}
+                        onChange={(e) => setLessonJsonInput(e.target.value)}
+                        placeholder='{"module": "M104", "title": "...", "nodes": [...]}'
+                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 font-mono-num text-[11px] leading-5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                      />
+                      {parsedLessonInfo && (
+                        <p
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                            parsedLessonInfo.valid
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {parsedLessonInfo.valid
+                            ? `✓ تم التعرف على الدرس: ${parsedLessonInfo.module || "درس"} — ${parsedLessonInfo.title || "بدون عنوان"} (${parsedLessonInfo.nodesCount} مراحل)`
+                            : "ملاحظة: النص المدخل ما بانش كـ JSON درس كامل — تقدر تكمل عادي إذا كان غير جزء من الدرس."}
+                        </p>
                       )}
-                    </select>
-                  )}
+                    </div>
 
-                  <input
-                    type="text"
-                    value={promptTopic}
-                    onChange={(e) => setPromptTopic(e.target.value)}
-                    placeholder={
-                      studioTrack === "accounting"
-                        ? "الموضوع (مثال: Facture d'avoir، Cession d'immobilisation، Écart-type...)"
-                        : "موضوع الدرس المصغر (مثال: Les sources du droit، 4P...)"
-                    }
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                  />
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInstagramPrompt()}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
+                    >
+                      {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
+                      <span>
+                        {copiedPrompt
+                          ? "تم نسخ برومبت ملخص الدرس بنجاح!"
+                          : "نسخ برومبت ملخص الدرس (ولصّق الجواب فـ AI / JSON)"}
+                      </span>
+                    </button>
 
-                  <textarea
-                    rows={2}
-                    value={promptSourceNotes}
-                    onChange={(e) => setPromptSourceNotes(e.target.value)}
-                    placeholder={
+                    {showPromptPreview && (
+                      <textarea
+                        readOnly
+                        value={generatedPrompt}
+                        rows={10}
+                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={`rounded-xl border p-3.5 space-y-2.5 ${
                       studioTrack === "accounting"
-                        ? "اختياري: لصّق معطيات التمرين بالأرقام (مثلاً: شراء شاحنة بـ 240 000 DH في 01/04/2024...) باش يحلّو فـ جداول"
-                        : "اختياري: لصّق فقرة من البوليكوب أو تمرين باش يتلخّص فالكاروسيل..."
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white p-2 text-[11px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyInstagramPrompt()}
-                    className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white ${
-                      studioTrack === "accounting"
-                        ? "bg-emerald-600 hover:bg-emerald-700"
-                        : "bg-blue-600 hover:bg-blue-700"
+                        ? "border-emerald-200 bg-emerald-50/60"
+                        : "border-blue-200/80 bg-blue-50/60"
                     }`}
                   >
-                    {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
-                    <span>
-                      {copiedPrompt
-                        ? "تم نسخ البرومبت بنجاح!"
-                        : studioTrack === "accounting"
-                        ? "نسخ برومبت المحاسبة (ولصّق النتيجة فـ AI / JSON)"
-                        : "نسخ البرومبت (ولصّق الجواب فـ AI / JSON)"}
-                    </span>
-                  </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900">
+                        {studioTrack === "accounting" ? (
+                          <Table2 size={14} className="text-emerald-700" />
+                        ) : (
+                          <Sparkles size={14} className="text-blue-600" />
+                        )}
+                        {studioTrack === "accounting"
+                          ? `برومبت المحاسبة في سياق ${promptModuleCode} (CGNC + جداول)`
+                          : "برومبت إنشاء درس مصغر (أستاذ AI)"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPromptPreview((prev) => !prev)}
+                        className="text-[11px] font-bold text-blue-700 hover:underline"
+                      >
+                        {showPromptPreview ? "إخفاء النص" : "معاينة البرومبت"}
+                      </button>
+                    </div>
 
-                  {showPromptPreview && (
-                    <textarea
-                      readOnly
-                      value={generatedPrompt}
-                      rows={8}
-                      className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <select
+                        value={promptMode}
+                        onChange={(e) => setPromptMode(e.target.value as IgPromptMode)}
+                        aria-label="نوع المنشور"
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                      >
+                        <option value="carousel_mini_lesson">
+                          كاروسيل درس مصغر (5 سلايدات)
+                        </option>
+                        <option value="single_mini_lesson">
+                          {studioTrack === "accounting"
+                            ? "بوست جدول محاسبي واحد (سلايد 1)"
+                            : "بوست تعليمي واحد (سلايد 1)"}
+                        </option>
+                      </select>
+
+                      <select
+                        value={promptModuleCode}
+                        onChange={(e) => setPromptModuleCode(e.target.value)}
+                        aria-label="اختيار الموديل"
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
+                      >
+                        {selectableModules.map((m) => (
+                          <option key={m.code} value={m.code}>
+                            {m.code} — {m.name_ar}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {studioTrack === "accounting" && (
+                      <select
+                        value={acctFocus}
+                        onChange={(e) => setAcctFocus(e.target.value as AcctTableFocus)}
+                        aria-label="نوع الجدول المحاسبي المطلوب"
+                        className="h-9 w-full rounded-lg border border-emerald-200 bg-white px-2.5 text-[11px] font-bold text-emerald-950 focus:border-emerald-600 focus:outline-none"
+                      >
+                        {(Object.keys(ACCT_FOCUS_LABELS) as AcctTableFocus[]).map(
+                          (fk) => (
+                            <option key={fk} value={fk}>
+                              الجدول المطلوب: {ACCT_FOCUS_LABELS[fk]}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    )}
+
+                    <input
+                      type="text"
+                      value={promptTopic}
+                      onChange={(e) => setPromptTopic(e.target.value)}
+                      placeholder={
+                        studioTrack === "accounting"
+                          ? "الموضوع (مثال: Facture d'avoir، Cession d'immobilisation، Écart-type...)"
+                          : "موضوع الدرس المصغر (مثال: Les sources du droit، 4P...)"
+                      }
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
                     />
-                  )}
-                </div>
+
+                    <textarea
+                      rows={2}
+                      value={promptSourceNotes}
+                      onChange={(e) => setPromptSourceNotes(e.target.value)}
+                      placeholder={
+                        studioTrack === "accounting"
+                          ? "اختياري: لصّق معطيات التمرين بالأرقام (مثلاً: شراء شاحنة بـ 240 000 DH في 01/04/2024...) باش يحلّو فـ جداول"
+                          : "اختياري: لصّق فقرة من البوليكوب أو تمرين باش يتلخّص فالكاروسيل..."
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white p-2 text-[11px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInstagramPrompt()}
+                      className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white ${
+                        studioTrack === "accounting"
+                          ? "bg-emerald-600 hover:bg-emerald-700"
+                          : "bg-blue-600 hover:bg-blue-700"
+                      }`}
+                    >
+                      {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
+                      <span>
+                        {copiedPrompt
+                          ? "تم نسخ البرومبت بنجاح!"
+                          : studioTrack === "accounting"
+                          ? "نسخ برومبت المحاسبة (ولصّق النتيجة فـ AI / JSON)"
+                          : "نسخ البرومبت (ولصّق الجواب فـ AI / JSON)"}
+                      </span>
+                    </button>
+
+                    {showPromptPreview && (
+                      <textarea
+                        readOnly
+                        value={generatedPrompt}
+                        rows={8}
+                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {editorMode === "json" ? (
                   <div className="space-y-3">
