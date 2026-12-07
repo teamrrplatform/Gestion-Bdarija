@@ -99,26 +99,14 @@ const ACCOUNTING_MODULE_CONTEXT: Record<string, string> = {
 type StudioTrackTab = "accounting" | "general" | "lesson_summary";
 type IgPromptMode = "carousel_mini_lesson" | "single_mini_lesson";
 type AcctTableFocus = "auto" | "journal_t" | "bilan" | "table_calc";
-type LessonSummaryLayoutChoice =
-  | "auto"
-  | "tip_card"
-  | "roadmap"
-  | "mini_lesson"
-  | "versus_trap"
-  | "acct_table"
-  | "acct_journal"
-  | "acct_bilan";
+type LessonJsonPurpose = "summary" | "travail_a_faire";
+type LessonSummaryOutputMode = "direct_image" | "image_prompt_only";
 
-const LESSON_SUMMARY_LAYOUT_LABELS: Record<LessonSummaryLayoutChoice, string> = {
-  auto: "اختيار ذكي ومرن حسب محتوى الدرس (موصى به)",
-  tip_card: "بطاقة ركائز وخلاصة (3-4 نقط ذهبية)",
-  roadmap: "خريطة خطوات ومراحل الدرس (01 → 04)",
-  mini_lesson: "منطق مبسط + قاعدة/تطبيق (بطاقتان)",
-  versus_trap: "مقارنة / خطأ شائع ❌ مقابل الصواب ✅",
-  acct_table: "جدول خلاصة محاسبي/إحصائي",
-  acct_journal: "قيد يومي نموذجي (Livre-Journal)",
-  acct_bilan: "هيكل الميزانية (Bilan Actif / Passif)",
-};
+const DEFAULT_LESSON_SUMMARY_CTA =
+  "بغيتي تفهم كاع الدروس والتمارين بالدارجة؟ اشترك دابا فـ منصة Gestion Bdarija · @gestionbdarija";
+
+const DEFAULT_TRAVAIL_A_FAIRE_CTA =
+  "التصحيح ديال التمرين غادي نقاشوه فالمجموعة ديالك فالواتساب مع صحابك";
 
 const ACCT_FOCUS_LABELS: Record<AcctTableFocus, string> = {
   auto: "اختيار ذكي للجدول المناسب للدرس",
@@ -439,95 +427,98 @@ ${cleanNotes ? `- نص مرجعي من البوليكوب / التمرين لل�
 
 function buildLessonJsonToSummaryPrompt(options: {
   lessonJson: string;
-  layoutChoice: LessonSummaryLayoutChoice;
-  format: InstagramFormatId;
-  theme: InstagramThemeId;
+  purpose: LessonJsonPurpose;
+  outputMode: LessonSummaryOutputMode;
+  promoCta: string;
 }): string {
-  const safeFormat =
-    options.format === "reels_cover" ? "post_portrait" : options.format;
   const trimmedLesson = options.lessonJson.trim();
+  const defaultCta =
+    options.purpose === "travail_a_faire"
+      ? DEFAULT_TRAVAIL_A_FAIRE_CTA
+      : DEFAULT_LESSON_SUMMARY_CTA;
+  const cleanCta = options.promoCta.trim() || defaultCta;
 
-  const layoutInstruction =
-    options.layoutChoice === "auto"
-      ? `اختيار التخطيط الأنسب تلقائياً ("layout"):
-حلل طبيعة الدرس أولاً ثم اختر التخطيط الوحيد الذي يخدم محتواه بأعلى وضوح بصري:
-- "tip_card": إذا كان الدرس يقدم 3 أو 4 أفكار رئيسية، قواعد، مفاهيم مترابطة، أو مصطلحات أساسية (الأكثر مرونة).
-- "roadmap": إذا كان الدرس يشرح مراحل متسلسلة، خطوات منهجية، أو مسار حل تمرين (01 ← 04).
-- "mini_lesson": إذا كان الدرس يركز على فكرة/منطق واحد مركزي (point1 و point2) + قاعدة أو مثال تطبيقي واحد (point3 و point4).
-- "versus_trap": إذا كان قلب الدرس عبارة عن مقارنة بين مفهومين أو تصحيح خطأ شائع في الامتحان (point1 = الخطأ، point2 و point3 = الصواب).
-- "acct_table" أو "acct_journal" أو "acct_bilan": استعملها فقط إذا كان قلب الدرس بأكمله هو جدول حسابي/معادلة/قيد يومي/ميزانية واحدة (وفي هذه الحالة اجعل highlightBox و point1..point4 فارغة "" واملأ accountingData).`
-      : `التزم إجبارياً بهذا التخطيط: "layout": "${options.layoutChoice}".${
-          options.layoutChoice.startsWith("acct_")
-            ? ` (بما أنه تخطيط جدول محاسبي، اجعل highlightBox و point1..point4 فارغة "" واملأ كائن "accountingData" بدقة مع التحقق الحسابي).`
-            : ""
-        }`;
+  if (options.purpose === "travail_a_faire") {
+    const taskDirective =
+      options.outputMode === "direct_image"
+        ? `TASK:
+Read and analyze the Lesson JSON provided at the bottom, extract or synthesize ONE practical "Travail à faire" exercise strictly matching this lesson (WITHOUT ANY SOLUTIONS), and DIRECTLY GENERATE ONE single horizontal exercise sheet image using your image generation capability.
+IMPORTANT: Do NOT reply with code, JSON, or a long text explanation — output the generated exercise image directly.`
+        : `TASK:
+Read and analyze the Lesson JSON provided at the bottom, extract or synthesize ONE practical "Travail à faire" exercise strictly matching this lesson (WITHOUT ANY SOLUTIONS), and output ONLY ONE clean, ready-to-paste image generation prompt (no extra commentary before or after) that instructs an AI image generator to draw the exact image described below with the exercise text baked in.`;
 
-  const schemaExample = options.layoutChoice.startsWith("acct_")
-    ? `{
-  "format": "${safeFormat}",
-  "theme": "${options.theme}",
-  "layout": "${options.layoutChoice}",
-  "badgeText": "رمز الموديل · ملخص الدرس",
-  "headline": "عنوان قصير ومباشر يلخص موضوع الدرس",
-  "highlightBox": "",
-  "point1": "",
-  "point2": "",
-  "point3": "",
-  "point4": "",
-  "ctaText": "ملخص بصري للدرس · تابع الشرح التفاعلي فالأسفل ▼",
-  "handleText": "@gestionbdarija",
-  "accountingData": {
-    "dateOrCode": "عنوان مختصر للجدول أو العملية",
-    "leftTitle": "Débit (+) أو ACTIF",
-    "rightTitle": "Crédit (-) أو PASSIF",
-    "headers": ["Col1", "Col2", "Col3", "Col4"],
-    "rows": [
-      { "side": "D", "col1": "...", "col2": "...", "col3": "...", "col4": "" }
-    ],
-    "summaryLine": "النتيجة أو قاعدة التوازن",
-    "darijaNote": "خلاصة الأستاذ بالدارجة في جملة أو جملتين توضح الفكرة الأساسية للدرس."
+    return `You are an expert Moroccan educational visual designer, exam writer, and comic-sketchnote illustrator for the platform "Gestion Bdarija".
+
+${taskDirective}
+
+STEP 1 — HOW TO EXTRACT "TRAVAIL À FAIRE" FROM THE LESSON JSON (FLEXIBLE FOR ANY CONTENT):
+1. Detect the module code ("module"), lesson title ("title"), and Darija subtitle ("subtitle_darija").
+2. Scan all "nodes" ("messages", "example", "table", "calculationMatrix", "quiz", "input_quiz", "roleplay", "steps", "formula") to understand the exact concepts, rules, calculations, or skills taught in this lesson.
+3. Build ONE cohesive, realistic **"Travail à faire"** practical exercise directly based on this lesson's content:
+   - If the lesson contains practical examples/operations/quiz scenarios, adapt and unify them into a clean exam-style "Travail à faire" exercise (changing/cleaning phrasing if needed so it reads like a fresh challenge).
+   - If the lesson is conceptual, create a realistic mini-case scenario + 3 to 5 clear numbered "Travail à faire" tasks/questions that test those exact concepts.
+   - For accounting/calculation modules, include crisp amounts in DH, dates, or rates; for management/law/marketing/languages, include a brief realistic company/workplace case and clear numbered questions.
+4. **STRICT NO-SOLUTIONS CONSTRAINT:**
+   - Include **ONLY the exercise statement and the numbered "Travail à faire" tasks/operations**.
+   - **DO NOT include ANY solutions, answers, corrections, Débit/Crédit entries, or final calculations** anywhere on the image.
+5. Keep the exercise text in crisp academic French (or English if EN-PRO) as students see in exams, keeping each task concise (max 10–16 words per item) so every word stays sharp and legible on a phone screen.
+
+STEP 2 — MANDATORY IMAGE SPECIFICATIONS (EXACT SAME BRAND IDENTITY):
+- ASPECT RATIO & ORIENTATION: Horizontal landscape widescreen (16:9 aspect ratio).
+- BACKGROUND: Pure, clean, solid bright WHITE background (#FFFFFF) — crisp whiteboard / clean comic-sheet look (NO dark background, NO noisy textures).
+- VISUAL STYLE: Cartoon / hand-drawn educational sketchnote illustration style — expressive clean-line cartoon doodles (e.g., friendly Moroccan student with pen/notebook, thinking speech bubble, mini checklist/calculator/briefcase doodles around the exercise panels) making the exercise engaging and inviting rather than dry.
+- STRICT COLOR PALETTE (WHITE + BLACK + ROYAL BLUE ONLY):
+  1. Logo (Top Corner Header): Rounded square icon with "GB" + brand name "Gestion Bdarija" in **Royal Blue (#2563EB)**, plus a small Royal Blue badge showing "[MODULE] · Travail à faire" (e.g. "M104 · Travail à faire").
+  2. Main Exercise Title (Top Center/Right): Large, bold, ultra-legible headline in **Royal Blue (#2563EB)** reading "Travail à faire : [Short Lesson Topic]".
+  3. All Case Data, Numbered Operations/Questions & Cartoon Ink Outlines: Crisp solid **BLACK (#000000)** lettering and clean black ink line-art (with only very light pale-blue #EFF6FF subtle shading inside the case statement box if needed).
+- COMPOSITION (16:9 HORIZONTAL FLOW):
+  - Top Zone: Blue "GB Gestion Bdarija" logo + module "Travail à faire" tag + bold Blue Title.
+  - Center Zone (Main Area): A clean scenario/context card + neatly organized numbered "Travail à faire" items (e.g., 01 to 04 or 05) arranged cleanly across the horizontal white canvas alongside fun black-ink cartoon illustrations.
+  - Bottom Promotional Strip (Footer Banner): Full-width clean promotional call-to-action bar at the very bottom in Royal Blue (#2563EB) with crisp readable text displaying the EXACT Arabic/Darija message:
+    "${cleanCta}"
+- QUALITY & LEGIBILITY: Crisp, accurately spelled French/English and Arabic/Darija text, generous white breathing room, zero overlapping text, no gibberish characters, no watermarks.
+
+LESSON JSON INPUT TO EXTRACT "TRAVAIL À FAIRE" FROM:
+"""
+${trimmedLesson || "[لصّق كود JSON الكامل ديال الدرس هنا]"}
+"""`;
   }
-}`
-    : `{
-  "format": "${safeFormat}",
-  "theme": "${options.theme}",
-  "layout": "tip_card | roadmap | mini_lesson | versus_trap | acct_table | acct_journal | acct_bilan",
-  "badgeText": "رمز الموديل · ملخص الدرس",
-  "headline": "عنوان واضح وقوي يلخص شنو غيتقن الطالب فهاد الدرس (8-12 كلمة)",
-  "highlightBox": "أهم قاعدة ذهبية أو معادلة أو هدف محوري للدرس في سطر واحد",
-  "point1": "الركيزة / الخطوة / الفكرة 1 (واضحة ومختصرة بالدارجة + المصطلح الرسمي)",
-  "point2": "الركيزة / الخطوة / الفكرة 2",
-  "point3": "الركيزة / الخطوة / الفكرة 3 (أو مثال رقمي/تطبيقي سريع)",
-  "point4": "الركيزة 4 أو تنبيه فخ الامتحان (أو \"\" في versus_trap)",
-  "ctaText": "خريطة الدرس الشاملة · تابع الشرح التفاعلي فالأسفل ▼",
-  "handleText": "@gestionbdarija"
-}
-(ملاحظة: فقط إذا اخترت "layout" من نوع "acct_table" أو "acct_journal" أو "acct_bilan"، اجعل highlightBox و point1..point4 فارغة "" وأضف كائن "accountingData": { "dateOrCode", "leftTitle", "rightTitle", "headers", "rows", "summaryLine", "darijaNote" }).`;
 
-  return `أنت خبير تصميم تعليمي وأستاذ مغربي متخصص في التسيير والمحاسبة والقانون والتسويق واللغات لمنصة "Gestion Bdarija".
+  const taskDirective =
+    options.outputMode === "direct_image"
+      ? `TASK:
+Read and analyze the Lesson JSON provided at the bottom, summarize its core educational value internally, and DIRECTLY GENERATE ONE single horizontal educational summary image using your image generation capability.
+IMPORTANT: Do NOT reply with code, JSON, or a long text explanation — output the generated summary image directly.`
+      : `TASK:
+Read and analyze the Lesson JSON provided at the bottom, summarize its core educational value, and output ONLY ONE clean, ready-to-paste image generation prompt (no extra commentary before or after) that instructs an AI image generator to draw the exact image described below with the summarized Arabic/Darija + French content baked in.`;
 
-المهمة الوحيدة المطلوبة منك:
-اقرأ كود JSON ديال الدرس أسفله (مهما كان الموديل أو المادة أو البنية)، ولخّصه في **صورة واحدة فقط (ملخص بصري احترافي بهوية المنصة)** تُعرض في **بداية الدرس** لتُظهر للطالب جودة المحتوى وتمنحه نظرة شاملة ومركزة قبل بدء القراءة.
+  return `You are an expert Moroccan educational visual designer and comic-sketchnote illustrator for the platform "Gestion Bdarija".
 
-قواعد تحليل محتوى JSON الدرس (بغض النظر عن المحتوى):
-1. استخرج تلقائياً: رمز الموديل ("module")، عنوان الدرس ("title")، والوصف ("subtitle_darija").
-2. اقرأ جميع العقد في "nodes" واستخرج الزبدة التعليمية فقط من: "messages" ("fr", "darija", "formula", "vocab", "comparison", "table", "steps", "example", "important", "trap", "calculationMatrix", "analogy", "roleplay").
-3. تجاهل أزرار الاختيارات والاختبارات التفاعلية ("choices", "wrong_feedback", "expected_answer", "confidenceCheck", "revealCard") لأن الهدف هنا هو **ملخص الدرس البصري** وليس حل الكويز.
-4. التزم بأسلوب المنصة: دارجة مغربية دافئة ومباشرة للفهم السريع + الحفاظ على المصطلحات والقواعد الرسمية بالفرنسية (أو الإنجليزية إذا كان الموديل EN-PRO) كما تأتي في الامتحان.
+${taskDirective}
 
-${layoutInstruction}
+STEP 1 — HOW TO READ THE LESSON JSON (FLEXIBLE FOR ANY MODULE OR CONTENT):
+1. Detect the module code ("module"), lesson title ("title"), and Darija subtitle ("subtitle_darija").
+2. Scan all "nodes" and extract ONLY the essential educational core from "messages" ("fr", "darija", "formula", "vocab", "comparison", "table", "steps", "example", "important", "trap", "calculationMatrix", "analogy", "roleplay").
+3. Ignore interactive quiz mechanics ("choices", "wrong_feedback", "expected_answer", "confidenceCheck", "revealCard").
+4. Distill the entire lesson into 3 to 4 super clear, bite-sized visual points (using concise Moroccan Darija for easy understanding + exact French/English academic keywords from the lesson + any key formula or contrast).
+5. Invent a clever, friendly cartoon visual metaphor/scenes that match this specific lesson's subject (for example: cartoon balance scale for Bilan, cartoon store/cash register for invoices/TVA, cartoon office desk/characters for Management/Languages, cartoon arrows/steps for methodology).
 
-قيود المقاسات باش تطلع الصورة نقية 100% بلا تقطيع النص:
-- "badgeText": قصير جداً، بصيغة "[CODE] · ملخص الدرس" (مثال: "M104 · ملخص الدرس").
-- "headline": بين 6 و 12 كلمة كحد أقصى.
-- "highlightBox": سطر واحد مركز (القاعدة الأم أو الفكرة الرئيسية).
-- كل نقطة من "point1" إلى "point4": مركزة ومختصرة (12 إلى 22 كلمة كحد أقصى للنقطة) لتبقى مقروءة بوضوح على شاشة الهاتف.
-- "ctaText": عبارة مناسبة لبداية الدرس داخل المنصة (تجنب عبارات إنستغرام مثل "الرابط فالبايو").
+STEP 2 — MANDATORY IMAGE SPECIFICATIONS (STRICT BRAND IDENTITY):
+- ASPECT RATIO & ORIENTATION: Horizontal landscape widescreen (16:9 aspect ratio).
+- BACKGROUND: Pure, clean, solid bright WHITE background (#FFFFFF) — crisp whiteboard / clean comic-sheet look (NO dark background, NO noisy textures).
+- VISUAL STYLE: Cartoon / hand-drawn educational sketchnote illustration style — expressive clean-line cartoon characters (e.g., friendly Moroccan teacher/student doodles), hand-drawn speech bubbles, lightbulbs, arrows, and clean comic panels that visually explain the lesson at a glance.
+- STRICT COLOR PALETTE (WHITE + BLACK + ROYAL BLUE ONLY):
+  1. Logo (Top Corner Header): Rounded square icon with "GB" + brand name "Gestion Bdarija" in **Royal Blue (#2563EB)**, plus a small Royal Blue badge showing the module code (e.g. M104).
+  2. Main Lesson Title (Top Center/Right): Large, bold, ultra-legible headline in **Royal Blue (#2563EB)** summarizing the lesson clearly.
+  3. All Body Text, Summary Points, Formulas, Labels & Cartoon Ink Outlines: Crisp solid **BLACK (#000000)** lettering and clean black ink line-art (with only very light pale-blue #EFF6FF subtle shading inside cartoon callout boxes if needed).
+- COMPOSITION (16:9 HORIZONTAL FLOW):
+  - Top Zone: Blue "GB Gestion Bdarija" logo + module tag + bold Blue Lesson Title.
+  - Center Zone (Main Area): 3 to 4 neatly spaced cartoon-illustrated sketchnote panels/blocks arranged horizontally across the white canvas, each pairing a fun black-ink cartoon drawing with short, crisp, high-contrast black text (max 8–14 words per block so every word is sharp and readable on mobile).
+  - Bottom Promotional Strip (Footer Banner): Full-width clean promotional call-to-action bar at the very bottom in Royal Blue (#2563EB) with crisp readable text displaying:
+    "${cleanCta}"
+- QUALITY & LEGIBILITY: Crisp, accurately spelled Arabic/Darija and French text, generous white breathing room, zero overlapping text, no gibberish characters, no watermarks.
 
-أجب بـ Strict JSON فقط (كائن واحد Single Object بدون مصفوفة slides، وبدون \`\`\`json وبدون أي نص إضافي قبل أو بعد الكود):
-${schemaExample}
-
-كود JSON ديال الدرس المطلوب تلخيصه:
+LESSON JSON INPUT TO SUMMARIZE INTO THIS IMAGE:
 """
 ${trimmedLesson || "[لصّق كود JSON الكامل ديال الدرس هنا]"}
 """`;
@@ -557,8 +548,13 @@ export default function AdminInstagramStudio() {
   const [promptTopic, setPromptTopic] = useState<string>("");
   const [promptSourceNotes, setPromptSourceNotes] = useState<string>("");
   const [lessonJsonInput, setLessonJsonInput] = useState<string>("");
-  const [summaryLayoutMode, setSummaryLayoutMode] =
-    useState<LessonSummaryLayoutChoice>("auto");
+  const [lessonJsonPurpose, setLessonJsonPurpose] =
+    useState<LessonJsonPurpose>("summary");
+  const [summaryOutputMode, setSummaryOutputMode] =
+    useState<LessonSummaryOutputMode>("direct_image");
+  const [summaryPromoCta, setSummaryPromoCta] = useState<string>(
+    DEFAULT_LESSON_SUMMARY_CTA
+  );
   const [showPromptPreview, setShowPromptPreview] = useState<boolean>(false);
 
   const serializeSlidesForJson = (items: InstagramDesignState[]) => {
@@ -629,12 +625,29 @@ export default function AdminInstagramStudio() {
     }));
   };
 
+  const switchLessonJsonPurpose = (nextPurpose: LessonJsonPurpose) => {
+    setLessonJsonPurpose(nextPurpose);
+    setSummaryPromoCta((prev) => {
+      const trimmed = prev.trim();
+      if (
+        nextPurpose === "travail_a_faire" &&
+        (!trimmed || trimmed === DEFAULT_LESSON_SUMMARY_CTA)
+      ) {
+        return DEFAULT_TRAVAIL_A_FAIRE_CTA;
+      }
+      if (
+        nextPurpose === "summary" &&
+        (!trimmed || trimmed === DEFAULT_TRAVAIL_A_FAIRE_CTA)
+      ) {
+        return DEFAULT_LESSON_SUMMARY_CTA;
+      }
+      return prev;
+    });
+  };
+
   const switchTrackTab = (nextTrack: StudioTrackTab) => {
     setStudioTrack(nextTrack);
     if (nextTrack === "lesson_summary") {
-      if (design.format === "reels_cover") {
-        updateCurrentSlide((prev) => ({ ...prev, format: "post_portrait" }));
-      }
       return;
     }
     if (nextTrack === "accounting") {
@@ -1001,9 +1014,9 @@ export default function AdminInstagramStudio() {
       studioTrack === "lesson_summary"
         ? buildLessonJsonToSummaryPrompt({
             lessonJson: lessonJsonInput,
-            layoutChoice: summaryLayoutMode,
-            format: design.format,
-            theme: design.theme,
+            purpose: lessonJsonPurpose,
+            outputMode: summaryOutputMode,
+            promoCta: summaryPromoCta,
           })
         : buildInstagramMiniLessonPrompt({
             track: studioTrack,
@@ -1018,7 +1031,9 @@ export default function AdminInstagramStudio() {
     [
       studioTrack,
       lessonJsonInput,
-      summaryLayoutMode,
+      lessonJsonPurpose,
+      summaryOutputMode,
+      summaryPromoCta,
       promptMode,
       promptModuleCode,
       acctFocus,
@@ -1325,7 +1340,7 @@ export default function AdminInstagramStudio() {
                 }`}
               >
                 <BookOpen size={16} className="shrink-0" />
-                <span>صورة ملخص بداية الدرس (من JSON)</span>
+                <span>ملخص أو تمارين من JSON</span>
               </button>
             </div>
 
@@ -1366,11 +1381,15 @@ export default function AdminInstagramStudio() {
 
                 {/* Context-Aware AI Prompt Generator */}
                 {studioTrack === "lesson_summary" ? (
-                  <div className="space-y-2.5 rounded-xl border border-slate-300 bg-slate-50 p-3.5">
+                  <div className="space-y-3 rounded-xl border border-blue-200 bg-white p-3.5 shadow-2xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-900">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black text-blue-700">
                         <BookOpen size={14} className="text-blue-600" />
-                        <span>برومبت ملخص بداية الدرس (من JSON الدرس)</span>
+                        <span>
+                          {lessonJsonPurpose === "travail_a_faire"
+                            ? "استخراج تمارين Travail à faire (بدون حل · 16:9)"
+                            : "برومبت ملخص الدرس الكاريكاتوري (16:9 · أبيض وأزرق وأسود)"}
+                        </span>
                       </span>
                       <button
                         type="button"
@@ -1381,38 +1400,82 @@ export default function AdminInstagramStudio() {
                       </button>
                     </div>
 
-                    <p className="text-[11px] leading-5 text-slate-600">
-                      لصّق كود JSON ديال أي درس (محاسبة، تدبير، قانون، لغات...)، انسخ البرومبت وصيفطو لـ AI، ومن بعد لصّق الجواب فـ{" "}
+                    <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-blue-50 p-1 border border-blue-100">
                       <button
                         type="button"
-                        onClick={() => handleSwitchEditorMode("json")}
-                        className="font-extrabold text-blue-700 underline"
+                        onClick={() => switchLessonJsonPurpose("summary")}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-extrabold transition-colors ${
+                          lessonJsonPurpose === "summary"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-blue-900 hover:bg-blue-100/70"
+                        }`}
                       >
-                        توليد عبر AI / JSON
-                      </button>{" "}
-                      وحمّل صورة الملخص بهوية المنصة.
+                        ملخص الدرس (للبداية)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => switchLessonJsonPurpose("travail_a_faire")}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-extrabold transition-colors ${
+                          lessonJsonPurpose === "travail_a_faire"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-blue-900 hover:bg-blue-100/70"
+                        }`}
+                      >
+                        تمارين Travail à faire
+                      </button>
+                    </div>
+
+                    <p className="text-[11px] leading-5 text-slate-600">
+                      {lessonJsonPurpose === "travail_a_faire"
+                        ? "كيستخرج أو كيصيغ ليك تمرين Travail à faire مباشرة من الدرس (بدون حل) بنفس التصميم الأفقي الكاريكاتوري (خلفية بيضاء، كتابة سوداء، لوغو وعنوان بالأزرق) مع دعوة للنقاش فالمجموعة."
+                        : "هاد البرومبت كيقرا JSON ديال أي درس وكيعطيك مباشرة صورة أفقية (16:9) بخلفية بيضاء، أسلوب كاريكاتوري تعليمي، كتابة بالأسود، اللوغو والعنوان بالأزرق، ودعوة إشهارية فالأسفل."}
                     </p>
 
-                    <select
-                      value={summaryLayoutMode}
-                      onChange={(e) =>
-                        setSummaryLayoutMode(
-                          e.target.value as LessonSummaryLayoutChoice
-                        )
-                      }
-                      aria-label="أسلوب صورة ملخص الدرس"
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 focus:border-blue-600 focus:outline-none"
-                    >
-                      {(
-                        Object.keys(
-                          LESSON_SUMMARY_LAYOUT_LABELS
-                        ) as LessonSummaryLayoutChoice[]
-                      ).map((lk) => (
-                        <option key={lk} value={lk}>
-                          التخطيط: {LESSON_SUMMARY_LAYOUT_LABELS[lk]}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-100 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setSummaryOutputMode("direct_image")}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                          summaryOutputMode === "direct_image"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        توليد الصورة مباشرة (Gemini / ChatGPT)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSummaryOutputMode("image_prompt_only")}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                          summaryOutputMode === "image_prompt_only"
+                            ? "bg-blue-600 text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        استخراج برومبت لأداة صور خارجية
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="lesson-summary-cta-input"
+                        className="block text-[11px] font-bold text-slate-700"
+                      >
+                        الدعوة الإشهارية فالأسفل (CTA)
+                      </label>
+                      <input
+                        id="lesson-summary-cta-input"
+                        type="text"
+                        value={summaryPromoCta}
+                        onChange={(e) => setSummaryPromoCta(e.target.value)}
+                        placeholder={
+                          lessonJsonPurpose === "travail_a_faire"
+                            ? DEFAULT_TRAVAIL_A_FAIRE_CTA
+                            : DEFAULT_LESSON_SUMMARY_CTA
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
@@ -1420,7 +1483,7 @@ export default function AdminInstagramStudio() {
                           htmlFor="lesson-json-summary-input"
                           className="text-[11px] font-bold text-slate-700"
                         >
-                          كود JSON ديال الدرس (اختياري — تقدر تلصقو هنا أو مباشرة مع البرومبت)
+                          كود JSON ديال الدرس (لصّقو هنا أو مباشرة مع البرومبت)
                         </label>
                         {lessonJsonInput.trim() && (
                           <button
@@ -1439,7 +1502,7 @@ export default function AdminInstagramStudio() {
                         value={lessonJsonInput}
                         onChange={(e) => setLessonJsonInput(e.target.value)}
                         placeholder='{"module": "M104", "title": "...", "nodes": [...]}'
-                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 font-mono-num text-[11px] leading-5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono-num text-[11px] leading-5 text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
                       />
                       {parsedLessonInfo && (
                         <p
@@ -1459,13 +1522,13 @@ export default function AdminInstagramStudio() {
                     <button
                       type="button"
                       onClick={() => void handleCopyInstagramPrompt()}
-                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700"
                     >
                       {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
                       <span>
                         {copiedPrompt
-                          ? "تم نسخ برومبت ملخص الدرس بنجاح!"
-                          : "نسخ برومبت ملخص الدرس (ولصّق الجواب فـ AI / JSON)"}
+                          ? "تم نسخ برومبت الصورة الكاريكاتورية بنجاح!"
+                          : "نسخ البرومبت وإرساله للذكاء الاصطناعي"}
                       </span>
                     </button>
 
@@ -1474,7 +1537,7 @@ export default function AdminInstagramStudio() {
                         readOnly
                         value={generatedPrompt}
                         rows={10}
-                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-700 focus:outline-none"
                       />
                     )}
                   </div>
