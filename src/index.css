@@ -70,12 +70,40 @@ a {
   }
 }
 
+@keyframes ctaButtonPulse {
+  0%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 2px 10px -2px rgba(37, 99, 235, 0.3), 0 0 0 0 rgba(37, 99, 235, 0.35);
+  }
+  50% {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -4px rgba(37, 99, 235, 0.4), 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+}
+
+@keyframes ctaIconNudge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-4px);
+  }
+}
+
 .animate-slide-up {
   animation: slideUpFade 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-hero-in {
   animation: heroFadeIn 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cta-pulse {
+  animation: ctaButtonPulse 1.9s ease-in-out infinite;
+}
+
+.animate-cta-nudge {
+  animation: ctaIconNudge 1.3s ease-in-out infinite;
 }
 
 .hero-grid-pattern {
@@ -88,7 +116,9 @@ a {
     scroll-behavior: auto;
   }
   .animate-slide-up,
-  .animate-hero-in {
+  .animate-hero-in,
+  .animate-cta-pulse,
+  .animate-cta-nudge {
     animation: none;
   }
 }

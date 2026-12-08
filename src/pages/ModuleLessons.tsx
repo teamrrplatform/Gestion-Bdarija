@@ -309,6 +309,43 @@ export default function ModuleLessons() {
               );
               const isLocked = !decision.allowed;
 
+              const lessonMeta = (
+                <>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Clock size={13} />
+                    {lesson.duration_min} د
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className={
+                      lesson.access_level === "paid"
+                        ? isLocked
+                          ? "font-bold text-amber-700"
+                          : "font-bold text-emerald-700"
+                        : "font-bold text-emerald-700"
+                    }
+                  >
+                    {lesson.access_level === "paid"
+                      ? isLocked
+                        ? "غير مجاني · للمشتركين"
+                        : "مفتوح"
+                      : "مباشر"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  {status.completed ? (
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      مكتمل ({status.score} نقطة)
+                    </span>
+                  ) : status.started ? (
+                    <span className="font-bold text-blue-600">قيد المتابعة</span>
+                  ) : isLocked ? (
+                    <span>متاح بعد الانضمام</span>
+                  ) : (
+                    <span>جاهز</span>
+                  )}
+                </>
+              );
+
               return (
                 <button
                   key={lesson.id}
@@ -320,98 +357,74 @@ export default function ModuleLessons() {
                     }
                     navigate(buildLessonPath(moduleCode || lesson.module_code, lesson));
                   }}
-                  className={`group flex w-full items-center gap-4 rounded-2xl border p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                  className={`group flex w-full flex-col gap-3 rounded-2xl border p-4 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:flex-row sm:items-center sm:gap-4 sm:p-5 ${
                     isLocked
                       ? "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40"
                       : "border-blue-200 bg-blue-50/35 hover:border-blue-400 hover:bg-blue-50/75"
                   }`}
                 >
-                  <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-mono-num text-base font-bold ${
-                      isLocked
-                        ? "bg-slate-100 text-slate-500"
-                        : status.completed
-                        ? "bg-emerald-600 text-white"
-                        : "bg-blue-100 text-blue-700"
-                    }`}
-                  >
-                    {isLocked ? (
-                      <Lock size={20} />
-                    ) : status.completed ? (
-                      <CheckCircle2 size={22} />
-                    ) : (
-                      index + 1
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <h2
-                      dir="ltr"
-                      className="truncate text-right text-base font-extrabold text-blue-900 transition-colors group-hover:text-blue-600"
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-4">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-mono-num text-sm font-bold sm:h-12 sm:w-12 sm:rounded-xl sm:text-base ${
+                        isLocked
+                          ? "bg-slate-100 text-slate-500"
+                          : status.completed
+                          ? "bg-emerald-600 text-white"
+                          : "bg-blue-100 text-blue-700"
+                      }`}
                     >
-                      {lesson.title}
-                    </h2>
-                    <p className="mt-1 truncate text-sm text-slate-600">
-                      {lesson.subtitle_darija}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Clock size={13} />
-                        {lesson.duration_min} د
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          lesson.access_level === "paid"
-                            ? isLocked
-                              ? "font-bold text-amber-700"
-                              : "font-bold text-emerald-700"
-                            : "font-bold text-emerald-700"
-                        }
-                      >
-                        {lesson.access_level === "paid"
-                          ? isLocked
-                            ? "غير مجاني · للمشتركين"
-                            : "مفتوح"
-                          : "مباشر"}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      {status.completed ? (
-                        <span className="font-bold text-emerald-700 tabular-nums">
-                          مكتمل ({status.score} نقطة)
-                        </span>
-                      ) : status.started ? (
-                        <span className="font-bold text-blue-600">قيد المتابعة</span>
-                      ) : isLocked ? (
-                        <span>متاح بعد الانضمام</span>
+                      {isLocked ? (
+                        <Lock size={17} className="sm:h-5 sm:w-5" />
+                      ) : status.completed ? (
+                        <CheckCircle2 size={18} className="sm:h-[22px] sm:w-[22px]" />
                       ) : (
-                        <span>جاهز</span>
+                        index + 1
                       )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h2
+                        dir="ltr"
+                        className="text-right text-[15px] font-extrabold leading-snug text-blue-900 transition-colors group-hover:text-blue-600 sm:text-base"
+                      >
+                        {lesson.title}
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                        {lesson.subtitle_darija}
+                      </p>
+                      <div className="mt-2 hidden flex-wrap items-center gap-2 text-xs text-slate-500 sm:flex">
+                        {lessonMeta}
+                      </div>
                     </div>
                   </div>
 
-                  <div
-                    className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-                      isLocked
-                        ? "bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
-                        : status.completed
-                        ? "bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
-                        : "bg-blue-600 text-white group-hover:bg-blue-700"
-                    }`}
-                  >
-                    <span>
-                      {isLocked
-                        ? "انضمام"
-                        : status.completed
-                        ? "مراجعة"
-                        : status.started
-                        ? "متابعة"
-                        : "ابدأ"}
-                    </span>
-                    <ChevronLeft
-                      size={16}
-                      className="transition-transform group-hover:-translate-x-0.5"
-                    />
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 sm:shrink-0 sm:border-t-0 sm:pt-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 sm:hidden">
+                      {lessonMeta}
+                    </div>
+                    <div
+                      className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:py-2 ${
+                        isLocked
+                          ? "bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
+                          : status.completed
+                          ? "bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
+                          : "bg-blue-600 text-white group-hover:bg-blue-700"
+                      }`}
+                    >
+                      <span>
+                        {isLocked
+                          ? "انضمام"
+                          : status.completed
+                          ? "مراجعة"
+                          : status.started
+                          ? "متابعة"
+                          : "ابدأ"}
+                      </span>
+                      <ChevronLeft
+                        size={15}
+                        className="transition-transform group-hover:-translate-x-0.5 sm:h-4 sm:w-4"
+                      />
+                    </div>
                   </div>
                 </button>
               );

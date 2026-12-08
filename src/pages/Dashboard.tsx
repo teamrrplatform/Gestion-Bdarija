@@ -746,10 +746,10 @@ export default function Dashboard() {
                   onClick={() =>
                     navigate(buildLessonPath(item.lesson.module_code, item.lesson))
                   }
-                  className="group flex items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/35 p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:bg-blue-50/75 hover:shadow-sm"
+                  className="group flex flex-col justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/35 p-4 text-right transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:bg-blue-50/75 hover:shadow-sm sm:flex-row sm:items-center sm:gap-4 sm:p-5"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
                       <span className="font-mono-num text-blue-600">
                         {item.lesson.module_code}
                       </span>
@@ -764,11 +764,11 @@ export default function Dashboard() {
                     </div>
                     <h3
                       dir="ltr"
-                      className="mt-1.5 truncate text-right text-base font-extrabold text-blue-900 group-hover:text-blue-600"
+                      className="mt-1.5 text-right text-[15px] font-extrabold leading-snug text-blue-900 group-hover:text-blue-600 sm:text-base"
                     >
                       {item.lesson.title}
                     </h3>
-                    <p className="mt-1 truncate text-xs text-slate-500">
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
                       {item.lesson.subtitle_darija}
                     </p>
                     <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
@@ -779,7 +779,7 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition-colors group-hover:bg-blue-700 whitespace-nowrap">
+                  <span className="inline-flex shrink-0 self-end items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white transition-colors group-hover:bg-blue-700 whitespace-nowrap sm:self-center sm:px-3.5 sm:py-2">
                     متابعة
                     <ArrowLeft size={14} />
                   </span>

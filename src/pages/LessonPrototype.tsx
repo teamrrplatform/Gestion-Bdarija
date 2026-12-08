@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  Bookmark,
   BookOpen,
   Check,
   CheckCircle2,
@@ -63,8 +62,9 @@ interface RenderedMessage {
   isError?: boolean;
 }
 
-type SideTab = "notes" | "worksheet" | "json";
+type SideTab = "worksheet" | "json";
 
+const ENABLE_LESSON_PDF_DOWNLOAD = false;
 const MAX_TEACHER_MESSAGES_PER_STEP = 2;
 
 const getCurrentTime = () =>
@@ -142,7 +142,7 @@ export default function LessonPrototype() {
 
   // Interactive widget states
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [activeSideTab, setActiveSideTab] = useState<SideTab>("notes");
+  const [activeSideTab, setActiveSideTab] = useState<SideTab>("worksheet");
   const [flippedVocab, setFlippedVocab] = useState<Record<string, boolean>>({});
   const [revealedCalcSteps, setRevealedCalcSteps] = useState<Record<string, number>>({});
   const [highlightedCorrectChoice, setHighlightedCorrectChoice] = useState<string | null>(null);
@@ -177,15 +177,18 @@ export default function LessonPrototype() {
     ((currentNodeIdx + 1) / Math.max(lesson.nodes.length, 1)) * 100
   );
 
-  const pinnedTeacherMessages = useMemo(
-    () =>
-      chatHistory.filter(
-        (msg) => msg.sender === "teacher" && pinnedMessages.includes(msg.id)
-      ),
-    [chatHistory, pinnedMessages]
-  );
-
   const worksheetData = useMemo(() => extractLessonPdfData(lesson), [lesson]);
+
+  const whatsappGroupUrl = useMemo(
+    () =>
+      buildWhatsAppSubscribeUrl(platformSettings, {
+        moduleCode,
+        lessonTitle: lesson.title,
+        customMessage:
+          "السلام عليكم، بغيت ننضم للمجموعة ديال الواتساب باش ناخد ملخصات الدروس فـ منصة Gestion Bdarija.",
+      }),
+    [platformSettings, moduleCode, lesson.title]
+  );
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -218,14 +221,6 @@ export default function LessonPrototype() {
     utterance.lang = "fr-FR";
     utterance.rate = 0.96;
     window.speechSynthesis.speak(utterance);
-  };
-
-  const togglePinMessage = (messageId: string) => {
-    setPinnedMessages((prev) =>
-      prev.includes(messageId)
-        ? prev.filter((id) => id !== messageId)
-        : [...prev, messageId]
-    );
   };
 
   const resolveNextNodeIndex = (fallbackIndex: number, selectedChoice?: ChatChoice) => {
@@ -855,7 +850,7 @@ export default function LessonPrototype() {
     return (
       <div className="space-y-3">
         {content.fr && (
-          <div className="flex items-start justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-blue-100 bg-white px-3.5 py-2.5">
             <p dir="ltr" className="text-left text-sm font-bold leading-6 text-blue-900">
               {content.fr}
             </p>
@@ -991,8 +986,8 @@ export default function LessonPrototype() {
                     }
                     className={`rounded-xl border p-3 text-right transition-colors ${
                       isFlipped
-                        ? "border-emerald-300 bg-emerald-50/70"
-                        : "border-slate-200 bg-slate-50 hover:border-emerald-200"
+                        ? "border-emerald-300 bg-emerald-50"
+                        : "border-blue-100 bg-white hover:border-emerald-300"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1102,7 +1097,7 @@ export default function LessonPrototype() {
         )}
 
         {content.steps && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-blue-100 bg-white p-4">
             <p className="text-xs font-extrabold text-slate-900">
               {content.steps.title}
             </p>
@@ -1162,7 +1157,7 @@ export default function LessonPrototype() {
           const allShown = visibleCount >= totalSteps;
 
           return (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-xl border border-blue-100 bg-white p-4">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <p className="text-xs font-extrabold text-slate-900">
                   {content.calculationMatrix.title}
@@ -1208,7 +1203,7 @@ export default function LessonPrototype() {
         })()}
 
         {content.matching && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-blue-100 bg-white p-4">
             <p className="mb-2.5 text-xs font-extrabold text-slate-900">
               {content.matching.title}
             </p>
@@ -1231,7 +1226,7 @@ export default function LessonPrototype() {
         )}
 
         {content.roleplay && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-xs">
             <p className="font-extrabold text-slate-900">تمثيل دور مهني</p>
             <p className="mt-1 leading-6 text-slate-700">{content.roleplay.scenario}</p>
             <p className="mt-2 font-bold text-emerald-800">
@@ -1241,7 +1236,7 @@ export default function LessonPrototype() {
         )}
 
         {content.analogy && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-xs">
             <p className="font-extrabold text-slate-900">تشبيه من الواقع</p>
             <p className="mt-1 leading-6 text-slate-700">{content.analogy.realWorld}</p>
             <p className="mt-2 font-bold text-blue-900">
@@ -1256,7 +1251,7 @@ export default function LessonPrototype() {
           const isCorrect = selected === content.fillBlanks.correctAnswer;
 
           return (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-xl border border-blue-100 bg-white p-4">
               <p className="mb-2 text-xs font-extrabold text-slate-900">
                 أكمل الفراغ بالكلمة المناسبة:
               </p>
@@ -1325,7 +1320,7 @@ export default function LessonPrototype() {
           const revealKey = `${msgId}-reveal`;
           const isRevealed = Boolean(revealedCards[revealKey]);
           return (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-xl border border-blue-100 bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-extrabold text-slate-900">
@@ -1358,7 +1353,7 @@ export default function LessonPrototype() {
         })()}
 
         {content.chatMockup && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-blue-100 bg-white p-4">
             <p className="mb-3 text-xs font-extrabold text-slate-900">
               {content.chatMockup.title}
             </p>
@@ -1397,7 +1392,7 @@ export default function LessonPrototype() {
             { id: "low", label: "نعاود نراجعو" },
           ];
           return (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-xl border border-blue-100 bg-white p-4">
               <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
                 <HelpCircle size={15} className="text-emerald-700" />
                 <span>{content.confidenceCheck.question}</span>
@@ -1426,7 +1421,7 @@ export default function LessonPrototype() {
                     ? "رائع! استمر بنفس الإيقاع."
                     : vote === "medium"
                     ? "عادي جداً، التمرين الجاي غادي يثبت الفكرة."
-                    : "تقدر تثبت البطاقات الفوق أو تعيد الدرس فأي وقت."}
+                    : "تقدر ترجع للأفكار الفوق أو تعيد الدرس فأي وقت."}
                 </p>
               )}
             </div>
@@ -1440,35 +1435,20 @@ export default function LessonPrototype() {
 
   const renderSidePanelContent = () => (
     <div className="flex h-full flex-col">
-      {/* Side Panel Tabs */}
-      <div
-        className={`grid gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 ${
-          isAdmin ? "grid-cols-3" : "grid-cols-2"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveSideTab("notes")}
-          className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-            activeSideTab === "notes" || (!isAdmin && activeSideTab === "json")
-              ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
-              : "text-slate-600 hover:text-blue-600"
-          }`}
-        >
-          ملاحظاتي ({pinnedTeacherMessages.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSideTab("worksheet")}
-          className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-            activeSideTab === "worksheet"
-              ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
-              : "text-slate-600 hover:text-blue-600"
-          }`}
-        >
-          ملخص PDF
-        </button>
-        {isAdmin && (
+      {/* Side Panel Header / Admin Tabs */}
+      {isAdmin ? (
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveSideTab("worksheet")}
+            className={`rounded-lg py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+              activeSideTab === "worksheet"
+                ? "bg-white text-blue-600 shadow-xs ring-1 ring-blue-200"
+                : "text-slate-600 hover:text-blue-600"
+            }`}
+          >
+            ملخصات الدرس
+          </button>
           <button
             type="button"
             onClick={() => setActiveSideTab("json")}
@@ -1480,96 +1460,75 @@ export default function LessonPrototype() {
           >
             JSON
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="border-b border-slate-100 pb-3">
+          <h2 className="text-sm font-extrabold text-slate-900">ملخصات الدرس</h2>
+        </div>
+      )}
 
       {/* Tab Body */}
       <div className="mt-4 flex-1 overflow-y-auto">
-        {(activeSideTab === "notes" || (!isAdmin && activeSideTab === "json")) && (
-          <div className="space-y-3">
-            {pinnedTeacherMessages.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-                <Bookmark className="mx-auto mb-2 text-slate-400" size={24} />
-                <p className="text-xs font-bold text-slate-700">
-                  مازال ما ثبتّي حتى ملاحظة
+        {(activeSideTab === "worksheet" || !isAdmin) && (
+          <div className="space-y-4">
+            {ENABLE_LESSON_PDF_DOWNLOAD ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-extrabold text-slate-900">
+                  ملخص ورقة المراجعة للدرس
                 </p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  اضغط على أيقونة التثبيت فـ أي رسالة مهمة باش ترجع ليها بسرعة.
-                </p>
+                <div className="mt-2 space-y-1 text-xs text-slate-600 tabular-nums">
+                  <p>أفكار الدرس بالدارجة: {worksheetData.concepts.length}</p>
+                  <p>القواعد والمعادلات: {worksheetData.formulas.length}</p>
+                  <p>المصطلحات الأساسية: {worksheetData.vocabs.length}</p>
+                  <p>الجداول والأمثلة: {worksheetData.tables.length + worksheetData.examples.length}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDownloading}
+                  onClick={() => void handleDownloadWorksheet()}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                >
+                  <Download size={16} />
+                  {isDownloading ? "جاري تجهيز PDF..." : "تحميل ملخص الدرس PDF"}
+                </button>
+                {downloadError && (
+                  <p className="mt-2 text-xs font-semibold text-red-600">
+                    {downloadError}
+                  </p>
+                )}
               </div>
             ) : (
-              pinnedTeacherMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
-                >
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="font-bold text-emerald-700">ملاحظة مثبتة</span>
-                    <button
-                      type="button"
-                      onClick={() => togglePinMessage(msg.id)}
-                      className="text-slate-400 hover:text-red-600"
-                      aria-label="إزالة التثبيت"
-                    >
-                      <X size={15} />
-                    </button>
+              <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/70 p-4 shadow-2xs">
+                <div className="flex items-start gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                    <MessageCircle size={18} />
                   </div>
-                  {msg.content?.fr && (
-                    <p dir="ltr" className="font-bold text-blue-900">
-                      {msg.content.fr}
+                  <div>
+                    <p className="text-xs font-extrabold leading-5 text-emerald-950">
+                      بغيتي الملخصات غادي تلقاهم فالمجموعة ديال الواتساب
                     </p>
-                  )}
-                  {msg.content?.darija && (
-                    <p className="mt-1 leading-6 text-slate-700">
-                      {msg.content.darija}
+                    <p className="mt-1 text-[11px] leading-5 text-slate-600">
+                      انضم للمجموعة باش توصل بملخصات الدروس، التمارين المصححة، والمراجعة مع صحابك.
                     </p>
-                  )}
-                  {msg.content?.formula && (
-                    <p
-                      dir="ltr"
-                      className="mt-2 rounded bg-white p-2 text-center font-mono-num font-bold text-slate-900"
-                    >
-                      {msg.content.formula.equation}
-                    </p>
-                  )}
-                  {msg.content?.important && (
-                    <p className="mt-1 leading-6 text-slate-700">
-                      {msg.content.important}
-                    </p>
-                  )}
+                  </div>
                 </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {activeSideTab === "worksheet" && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-extrabold text-slate-900">
-                ملخص ورقة المراجعة للدرس
-              </p>
-              <div className="mt-2 space-y-1 text-xs text-slate-600 tabular-nums">
-                <p>أفكار الدرس بالدارجة: {worksheetData.concepts.length}</p>
-                <p>القواعد والمعادلات: {worksheetData.formulas.length}</p>
-                <p>المصطلحات الأساسية: {worksheetData.vocabs.length}</p>
-                <p>الجداول والأمثلة: {worksheetData.tables.length + worksheetData.examples.length}</p>
+                <a
+                  href={whatsappGroupUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700"
+                >
+                  <MessageCircle size={15} />
+                  <span>انضم لمجموعة الواتساب</span>
+                </a>
+                <div className="mt-3.5 grid grid-cols-2 gap-1.5 border-t border-emerald-200/70 pt-3 text-[11px] font-semibold text-slate-600 tabular-nums">
+                  <span>أفكار الدرس: {worksheetData.concepts.length}</span>
+                  <span>القواعد: {worksheetData.formulas.length}</span>
+                  <span>المصطلحات: {worksheetData.vocabs.length}</span>
+                  <span>الجداول والأمثلة: {worksheetData.tables.length + worksheetData.examples.length}</span>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={isDownloading}
-                onClick={() => void handleDownloadWorksheet()}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
-              >
-                <Download size={16} />
-                {isDownloading ? "جاري تجهيز PDF..." : "تحميل ملخص الدرس PDF"}
-              </button>
-              {downloadError && (
-                <p className="mt-2 text-xs font-semibold text-red-600">
-                  {downloadError}
-                </p>
-              )}
-            </div>
+            )}
 
             {worksheetData.formulas.length > 0 && (
               <div className="space-y-2">
@@ -1744,10 +1703,10 @@ export default function LessonPrototype() {
             <button
               type="button"
               onClick={() => setIsSidebarOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 lg:hidden whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 lg:hidden whitespace-nowrap"
             >
-              <Download size={13} />
-              <span>ملخص PDF</span>
+              <MessageCircle size={13} />
+              <span>الملخصات</span>
             </button>
             <button
               type="button"
@@ -1779,18 +1738,13 @@ export default function LessonPrototype() {
           className="flex min-h-0 flex-1 flex-col overflow-hidden border-slate-200 bg-white sm:rounded-2xl sm:border"
         >
           {/* Chat Timeline */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+          <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/55 p-4 sm:p-6">
             {chatHistory.map((msg) => {
-              const isPinned = pinnedMessages.includes(msg.id);
-
               if (msg.sender === "student") {
                 return (
                   <div key={msg.id} className="animate-slide-up flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-emerald-600 px-4 py-3 text-white sm:max-w-lg">
+                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-emerald-600 px-4 py-2.5 text-white shadow-xs sm:max-w-lg">
                       <p className="text-sm font-semibold leading-6">{msg.studentText}</p>
-                      <p className="mt-1 text-left text-[10px] text-emerald-100 tabular-nums">
-                        {msg.time} {msg.status === "read" ? "· تم الاستلام" : ""}
-                      </p>
                     </div>
                   </div>
                 );
@@ -1798,34 +1752,13 @@ export default function LessonPrototype() {
 
               return (
                 <div key={msg.id} className="animate-slide-up flex justify-start">
-                  <div className="w-full max-w-2xl rounded-2xl rounded-tr-sm border border-slate-200 bg-white p-4 shadow-2xs">
-                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-xs text-slate-500">
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-[10px] font-black text-white">
-                          GB
-                        </span>
-                        <span className="font-extrabold text-blue-600">
-                          الأستاذ المساعد
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{msg.time}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => togglePinMessage(msg.id)}
-                        title={isPinned ? "إلغاء التثبيت" : "تثبيت في الملاحظات"}
-                        aria-label={isPinned ? "إلغاء تثبيت الرسالة" : "تثبيت الرسالة"}
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold transition-colors ${
-                          isPinned
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        }`}
-                      >
-                        <Bookmark size={13} className={isPinned ? "fill-emerald-600" : ""} />
-                        <span>{isPinned ? "مثبتة" : "تثبيت"}</span>
-                      </button>
-                    </div>
-
+                  <div
+                    className={`w-full max-w-2xl rounded-2xl rounded-tr-sm border p-3.5 shadow-xs sm:p-4 ${
+                      msg.isError
+                        ? "border-rose-200 bg-rose-50/90"
+                        : "border-blue-200/90 bg-blue-50/85"
+                    }`}
+                  >
                     {renderMessageContent(msg.id, msg.content, msg.isError)}
                   </div>
                 </div>
@@ -1865,15 +1798,17 @@ export default function LessonPrototype() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isDownloading}
-                      onClick={() => void handleDownloadWorksheet()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
-                    >
-                      <Download size={14} />
-                      {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
-                    </button>
+                    {ENABLE_LESSON_PDF_DOWNLOAD && (
+                      <button
+                        type="button"
+                        disabled={isDownloading}
+                        onClick={() => void handleDownloadWorksheet()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                      >
+                        <Download size={14} />
+                        {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
+                      </button>
+                    )}
                     <Link
                       to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
@@ -1892,50 +1827,88 @@ export default function LessonPrototype() {
                   </div>
                 </div>
 
-                {!authUser && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
-                    <span className="font-bold text-slate-800">
-                      بغيتي نعاونوك فالمراجعة؟ تواصل معانا
-                    </span>
+                {!ENABLE_LESSON_PDF_DOWNLOAD ? (
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/75 px-4 py-3 text-xs sm:flex-row sm:items-center">
+                    <div className="space-y-0.5">
+                      <p className="font-extrabold text-emerald-950">
+                        بغيتي الملخصات غادي تلقاهم فالمجموعة ديال الواتساب
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-800">
+                        انضم دابا للمجموعة ديال الواتساب باش توصل بجميع الملخصات والتمارين المصححة.
+                      </p>
+                    </div>
                     <a
-                      href={buildWhatsAppSubscribeUrl(platformSettings, {
-                        moduleCode,
-                        lessonTitle: lesson.title,
-                      })}
+                      href={whatsappGroupUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
                     >
-                      <MessageCircle size={13} />
-                      تواصل فـ واتساب الآن
+                      <MessageCircle size={14} />
+                      <span>انضم لمجموعة الواتساب</span>
                     </a>
                   </div>
+                ) : (
+                  !authUser && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+                      <span className="font-bold text-slate-800">
+                        بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                      </span>
+                      <a
+                        href={buildWhatsAppSubscribeUrl(platformSettings, {
+                          moduleCode,
+                          lessonTitle: lesson.title,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                      >
+                        <MessageCircle size={13} />
+                        تواصل فـ واتساب الآن
+                      </a>
+                    </div>
+                  )
                 )}
               </div>
             ) : showChoices && hasMoreNodeMessages ? (
               <div className="space-y-2.5">
-                <p className="text-xs font-extrabold text-slate-700">
-                  اضغط هنا باش نكملو باقي الشرح (
-                  {currentNode ? currentNode.messages.length - nodeMsgCursor : 0} متبقي):
-                </p>
+                <div className="flex items-center gap-2 text-xs font-extrabold text-blue-800">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
+                  </span>
+                  <span>
+                    اضغط هنا باش نكملو باقي الشرح (
+                    {currentNode ? currentNode.messages.length - nodeMsgCursor : 0} متبقي):
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleContinueNodeMessages()}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-right text-sm font-bold text-white transition-colors hover:bg-blue-700"
+                  className="animate-cta-pulse flex w-full items-center justify-between gap-2 rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-right text-sm font-bold text-white transition-colors hover:bg-blue-700 active:scale-[0.99]"
                 >
                   <span>واخا، كمل أستاذ</span>
-                  <Send size={15} className="shrink-0 rotate-180 opacity-85" />
+                  <span className="animate-cta-nudge inline-flex shrink-0">
+                    <Send size={15} className="rotate-180 opacity-95" />
+                  </span>
                 </button>
               </div>
             ) : showChoices ? (
               <div className="space-y-2.5">
-                <p className="text-xs font-extrabold text-slate-700">
-                  {isInputQuiz
-                    ? "اكتب الجواب لتحت:"
-                    : currentNode?.type === "quiz"
-                    ? "اختار الجواب الصحيح:"
-                    : "ضغط هنا باش تكمل:"}
-                </p>
+                <div className="flex items-center gap-2 text-xs font-extrabold text-blue-800">
+                  {!isInputQuiz && (
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
+                    </span>
+                  )}
+                  <span>
+                    {isInputQuiz
+                      ? "اكتب الجواب لتحت:"
+                      : currentNode?.type === "quiz"
+                      ? "اختار الجواب الصحيح:"
+                      : "ضغط هنا باش تكمل:"}
+                  </span>
+                </div>
 
                 {currentNode?.choices.length > 0 && (
                   <div
@@ -1952,16 +1925,18 @@ export default function LessonPrototype() {
                           key={idx}
                           type="button"
                           onClick={() => void handleStudentReply(choice)}
-                          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-right text-sm font-bold transition-colors ${
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-right text-sm font-bold transition-colors active:scale-[0.99] ${
                             isHighlighted
                               ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
                               : isPrimaryContinue
-                              ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-                              : "border-blue-200 bg-blue-50/40 text-blue-950 hover:border-blue-400 hover:bg-blue-50"
+                              ? "animate-cta-pulse border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+                              : "border-blue-300 bg-white text-blue-950 shadow-2xs hover:border-blue-500 hover:bg-blue-50"
                           }`}
                         >
                           <span>{choice.text}</span>
-                          <Send size={15} className="shrink-0 rotate-180 opacity-85" />
+                          <span className="animate-cta-nudge inline-flex shrink-0">
+                            <Send size={15} className="rotate-180 opacity-90" />
+                          </span>
                         </button>
                       );
                     })}
@@ -2022,7 +1997,7 @@ export default function LessonPrototype() {
         }`}
       >
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-sm font-extrabold text-slate-900">أدوات الدرس و PDF</h2>
+          <h2 className="text-sm font-extrabold text-slate-900">ملخصات الدرس</h2>
           <button
             type="button"
             onClick={() => setIsSidebarOpen(false)}
