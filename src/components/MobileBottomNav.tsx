@@ -128,7 +128,7 @@ export default function MobileBottomNav() {
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-black text-slate-900">
-                بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                محتاج مساعدة فالمراجعة؟
               </h3>
               <button
                 type="button"
@@ -140,7 +140,7 @@ export default function MobileBottomNav() {
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-600">
-              صيفط لينا رسالة فـ واتساب، ونعاونوك تفهم الدروس وتوجد للامتحان.
+              تواصل معانا فـ واتساب، ونرشدوك للطريقة المناسبة لمتابعة دروسك ومراجعتك.
             </p>
 
             <div className="mt-4 grid gap-2.5">
@@ -152,14 +152,14 @@ export default function MobileBottomNav() {
                 className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700"
               >
                 <MessageCircle size={18} />
-                <span>تواصل فـ واتساب الآن</span>
+                <span>تواصل عبر واتساب</span>
               </a>
               <Link
                 to="/subscribe"
                 onClick={() => setHelpOpen(false)}
                 className="flex min-h-[44px] items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
               >
-                طريقة الانضمام
+                تفاصيل الانضمام
               </Link>
             </div>
           </div>

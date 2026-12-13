@@ -36,9 +36,9 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformAccessSettings = {
   whatsapp_number: "212647400201",
   whatsapp_display: "0647400201",
   subscription_price_label: "ابتداءً من 50 درهم / للموديل",
-  invite_headline: "بغيتي نعاونوك فالمراجعة؟ تواصل معانا",
+  invite_headline: "تحتاج مساعدة في المراجعة؟ تواصل معنا",
   invite_description:
-    "صيفط لينا رسالة فـ واتساب ونعاونوك تفهم الدروس وتوجد للامتحان.",
+    "تواصل معنا عبر واتساب، وسنساعدك على فهم الدروس وتنظيم مراجعتك.",
 };
 
 export type AccessDecisionReason =

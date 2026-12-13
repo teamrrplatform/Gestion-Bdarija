@@ -59,10 +59,10 @@ export default function SubscribeInviteCard({
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div className="space-y-1">
             <h2 className="text-base font-black text-slate-900 sm:text-lg">
-              بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+              محتاج مساعدة فالمراجعة أو باغي تفتح باقي الدروس؟
             </h2>
             <p className="text-xs text-slate-600 sm:text-sm">
-              صيفط لينا رسالة فـ واتساب ونعاونوك تفهم الدروس وتوجد للامتحان.
+              تواصل معانا عبر واتساب، وغادي نرشدوك للخطوات المناسبة لمتابعة جميع دروس الوحدة.
             </p>
           </div>
 
@@ -73,7 +73,7 @@ export default function SubscribeInviteCard({
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
           >
             <MessageCircle size={16} />
-            <span>تواصل فـ واتساب الآن</span>
+            <span>تواصل عبر واتساب</span>
           </a>
         </div>
       </section>
@@ -85,22 +85,22 @@ export default function SubscribeInviteCard({
   const isExpired = reason === "expired";
 
   const badgeLabel = isSuspended
-    ? "الحساب موقوف مؤقتاً"
+    ? "الحساب معلّق مؤقتاً"
     : isExpired
-    ? "انتهت مدة الاشتراك"
-    : "درس غير مجاني · خاص بالمشتركين";
+    ? "انتهت فترة الاشتراك"
+    : "متاح ضمن الاشتراك";
 
   const gateTitle = isSuspended
-    ? "هاد الحساب موقوف مؤقتاً"
+    ? "هذا القسم غير متاح في حسابك حالياً"
     : isExpired
-    ? "انتهت صلاحية هاد الموديل فحسابك"
-    : "هاد الدرس مخصّص للمشتركين فقط";
+    ? "انتهت فترة تفعيل هذا الموديل في حسابك"
+    : "هذا الدرس متاح للمشتركين";
 
   const gateSubtitle = isSuspended
-    ? "تواصل معانا فـ واتساب باش نراجعو حالة الحساب ونرجعو ليك الولوج."
+    ? "تواصل معانا عبر واتساب باش نراجعو وضعية حسابك ونعاونوك تسترجع الدخول."
     : isExpired
-    ? "تقدر تجدّد التفعيل عبر واتساب وتكمّل المراجعة من البلاصة فين وقفتي."
-    : "باش تضمن الفهم الكامل وتوجد مزيان للامتحان، هاد الدرس مفتوح للمنضمين معنا:";
+    ? "يمكنك تجديد الاشتراك عبر واتساب ومتابعة المراجعة من النقطة التي توقفت عندها."
+    : "هذا الدرس جزء من المسار الكامل للمادة. عند الاشتراك يمكنك متابعة جميع الدروس والتمارين:";
 
   return (
     <div
@@ -140,11 +140,11 @@ export default function SubscribeInviteCard({
           </div>
           <div className="flex items-center gap-2.5">
             <FileText size={15} className="shrink-0 text-emerald-600" />
-            <span>ملخص PDF مركز وواجد للمراجعة ليلة الامتحان</span>
+            <span>ملخصات مركّزة ومنظمة تساعدك في المراجعة</span>
           </div>
           <div className="flex items-center gap-2.5">
             <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
-            <span>بغيتي نعاونوك فالمراجعة؟ نشرحو ليك كيفاش تفتح هاد الدرس</span>
+            <span>مرافقة وتوجيه عبر واتساب عند الحاجة</span>
           </div>
         </div>
       )}
@@ -157,7 +157,7 @@ export default function SubscribeInviteCard({
           className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
         >
           <MessageCircle size={18} />
-          <span>تواصل فـ واتساب الآن</span>
+          <span>تواصل عبر واتساب</span>
         </a>
 
         {!isAuthenticated && (
@@ -166,7 +166,7 @@ export default function SubscribeInviteCard({
             className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap"
           >
             <LogIn size={15} className="text-blue-600" />
-            <span>ديجا عندك حساب؟ سجل الدخول</span>
+            <span>عندك حساب بالفعل؟ تسجيل الدخول</span>
           </Link>
         )}
       </div>
@@ -176,7 +176,7 @@ export default function SubscribeInviteCard({
           to={moduleCode ? `/module/${moduleCode}` : "/modules"}
           className="text-blue-600 hover:underline"
         >
-          رجوع للائحة الدروس
+          الرجوع إلى لائحة الدروس
         </Link>
       </div>
     </div>

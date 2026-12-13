@@ -28,16 +28,16 @@ import {
 
 const FAQ_ITEMS = [
   {
-    q: "واش نقدر نجرب الدروس مباشرة؟",
-    a: "أكيد! الدروس المفتوحة كتخدم مباشرة بلا تسجيل وبلا تعقيد.",
+    q: "هل يمكنني تجربة الدروس قبل الاشتراك؟",
+    a: "نعم، الدروس المفتوحة متاحة للجميع مباشرة ودون تسجيل.",
   },
   {
-    q: "كيفاش كتعاونوني فالمراجعة؟",
-    a: "غير صيفط لينا رسالة فـ واتساب وقول لينا فين وحلتي أو أشمن موديل عندك، وحنا نوجهوك خطوة بخطوة.",
+    q: "كيف يمكنكم مساعدتي في المراجعة؟",
+    a: "أرسل لنا رسالة عبر واتساب توضح فيها الموديل أو الدرس الذي تواجه فيه صعوبة، وسنساعدك في اختيار المسار المناسب لمستواك.",
   },
   {
-    q: "إلا ديجا عندي حساب ونسيت الدخول؟",
-    a: "راسلنا فـ واتساب فـ أي وقت ونعاونوك ترجع لحسابك فوراً.",
+    q: "ماذا لو كان لدي حساب مسبقاً ونسيت بيانات الدخول؟",
+    a: "يمكنك استعادة كلمة المرور من صفحة تسجيل الدخول، أو مراسلتنا عبر واتساب لمساعدتك في استرجاع حسابك.",
   },
 ];
 
@@ -97,10 +97,10 @@ export default function Subscribe() {
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center lg:gap-6">
             <div className="max-w-xl space-y-2">
               <h1 className="text-balance text-2xl font-black text-slate-900 sm:text-3xl">
-                بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                مرافقة وتوجيه لمسارك التعليمي
               </h1>
               <p className="text-sm text-slate-600">
-                صيفط لينا رسالة فـ واتساب، ونعاونوك تفهم الدروس وتوجد للامتحان.
+                تواصل معنا عبر واتساب للحصول على توجيه مناسب لمستواك أو لتفعيل الاشتراك في الموديلات التي تحتاجها.
               </p>
             </div>
 
@@ -112,7 +112,7 @@ export default function Subscribe() {
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
               >
                 <MessageCircle size={18} />
-                <span>تواصل فـ واتساب الآن</span>
+                <span>تواصل عبر واتساب</span>
               </a>
             </div>
           </div>
@@ -122,7 +122,7 @@ export default function Subscribe() {
               <div className="flex min-w-0 items-center gap-2">
                 <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
                 <span className="min-w-0 break-words">
-                  الموديلات المفتوحة:{" "}
+                  الموديلات المفعّلة في حسابك:{" "}
                   <span dir="ltr" className="font-mono-num text-emerald-800">
                     {activeModulesLabel}
                   </span>
@@ -132,7 +132,7 @@ export default function Subscribe() {
                 to="/modules"
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
               >
-                دخول للموديلات
+                تصفح الموديلات
                 <ArrowLeft size={14} />
               </Link>
             </div>
@@ -142,7 +142,7 @@ export default function Subscribe() {
             <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs font-bold text-emerald-950">
               <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
               <span className="min-w-0 break-words">
-                حسابك مسجل:{" "}
+                أنت مسجل الدخول بحساب:{" "}
                 <span dir="ltr" className="font-mono-num break-all text-blue-700">
                   {authUser.email}
                 </span>
@@ -155,7 +155,7 @@ export default function Subscribe() {
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 sm:w-auto whitespace-nowrap"
               >
                 <LogIn size={15} className="text-blue-600" />
-                <span>ديجا عندك حساب؟ سجل الدخول</span>
+                <span>عندك حساب بالفعل؟ تسجيل الدخول</span>
               </Link>
             </div>
           )}
@@ -165,18 +165,18 @@ export default function Subscribe() {
         <section className="mt-6 grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="font-mono-num text-xs font-black text-emerald-700">01.</p>
-            <p className="mt-1 text-sm font-extrabold text-slate-900">صيفط رسالة فـ واتساب</p>
-            <p className="mt-0.5 text-xs text-slate-600">ضغط على الزر الفوق مباشرة</p>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">تواصل معنا عبر واتساب</p>
+            <p className="mt-0.5 text-xs text-slate-600">اضغط على زر التواصل في الأعلى</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="font-mono-num text-xs font-black text-blue-600">02.</p>
-            <p className="mt-1 text-sm font-extrabold text-slate-900">قول لينا فين وحلتي</p>
-            <p className="mt-0.5 text-xs text-slate-600">نعاونوك ونورّيوك كيفاش تخدم</p>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">حدد الموديل أو سؤالك</p>
+            <p className="mt-0.5 text-xs text-slate-600">نرشدك للخطوة المناسبة لمراجعتك</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="font-mono-num text-xs font-black text-emerald-700">03.</p>
-            <p className="mt-1 text-sm font-extrabold text-slate-900">كمّل المراجعة مرتاح</p>
-            <p className="mt-0.5 text-xs text-slate-600">بدروس وتمارين واضحة</p>
+            <p className="mt-1 text-sm font-extrabold text-slate-900">تابع دراستك بهدوء</p>
+            <p className="mt-0.5 text-xs text-slate-600">عبر دروس وتمارين واضحة ومنظمة</p>
           </div>
         </section>
 
@@ -188,7 +188,7 @@ export default function Subscribe() {
         >
           <div className="mb-4 flex items-center gap-2">
             <HelpCircle size={18} className="text-blue-600" />
-            <h2 className="text-base font-black text-slate-900">أسئلة سريعة</h2>
+            <h2 className="text-base font-black text-slate-900">أسئلة متكررة</h2>
           </div>
 
           <div className="divide-y divide-slate-100">

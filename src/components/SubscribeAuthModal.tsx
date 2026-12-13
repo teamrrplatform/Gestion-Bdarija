@@ -80,10 +80,10 @@ export default function SubscribeAuthModal({
               id="subscribe-modal-title"
               className="text-lg font-black leading-snug text-slate-900 sm:text-xl"
             >
-              بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+              محتاج توجيه أو بغيتي تنضم لينا؟
             </h2>
             <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-              صيفط لينا رسالة فـ واتساب، ونعاونوك تفهم الدروس وتوجد للامتحان.
+              تواصل معانا عبر واتساب، وغادي نوضحو ليك طريقة الانضمام ونعاونوك تختار المسار المناسب لمستواك.
             </p>
           </div>
 
@@ -101,7 +101,7 @@ export default function SubscribeAuthModal({
           <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs font-bold text-emerald-950">
             <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
             <span className="min-w-0 break-words">
-              مسجل حالياً:{" "}
+              مسجل الدخول بحساب:{" "}
               <span dir="ltr" className="font-mono-num break-all text-blue-700">
                 {authUser.email}
               </span>
@@ -117,7 +117,7 @@ export default function SubscribeAuthModal({
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
           >
             <MessageCircle size={18} />
-            <span>تواصل فـ واتساب الآن</span>
+            <span>تواصل عبر واتساب</span>
           </a>
 
           {!authUser && (
@@ -127,7 +127,7 @@ export default function SubscribeAuthModal({
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
             >
               <LogIn size={15} className="text-blue-600" />
-              <span>ديجا عندك حساب؟ سجل الدخول</span>
+              <span>عندك حساب بالفعل؟ تسجيل الدخول</span>
             </Link>
           )}
         </div>
@@ -138,7 +138,7 @@ export default function SubscribeAuthModal({
             onClick={onClose}
             className="inline-flex min-h-[40px] items-center gap-1 text-blue-600 hover:underline"
           >
-            <span>تصفح الدروس</span>
+            <span>تصفح الموديلات والدروس</span>
             <ArrowLeft size={13} />
           </Link>
           <button

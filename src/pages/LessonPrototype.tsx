@@ -662,7 +662,7 @@ export default function LessonPrototype() {
           sender: "teacher",
           content: {
             important:
-              currentNode.wrong_feedback || "إجابة غير صحيحة، ركز مزيان وعاود جرب!",
+              currentNode.wrong_feedback || "قريب! راجع الفكرة السابقة وحاول مرة أخرى.",
           },
           time: getCurrentTime(),
           isError: true,
@@ -745,7 +745,7 @@ export default function LessonPrototype() {
           sender: "teacher",
           content: {
             important:
-              currentNode.wrong_feedback || "الإجابة غير صحيحة، حاول مرة أخرى!",
+              currentNode.wrong_feedback || "ليست هذه الإجابة المطلوبة، خذ وقتك وحاول مرة أخرى.",
           },
           time: getCurrentTime(),
           isError: true,
@@ -783,7 +783,7 @@ export default function LessonPrototype() {
         getLessonSlug({ id: activeLessonKey, title: lesson.title })
       );
     } catch {
-      setDownloadError("تعذر إنشاء ملف PDF حالياً. جرب مرة أخرى.");
+      setDownloadError("تعذر تجهيز ملف PDF حالياً. يرجى المحاولة مجدداً بعد قليل.");
     } finally {
       setIsDownloading(false);
     }
@@ -855,7 +855,7 @@ export default function LessonPrototype() {
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm font-semibold text-red-800">
           <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-600" />
           <div>
-            <p className="text-xs font-extrabold text-red-700">تصحيح وتوجيه</p>
+            <p className="text-xs font-extrabold text-red-700">توضيح وتوجيه</p>
             <p className="mt-0.5 leading-6">{content.important}</p>
           </div>
         </div>
@@ -1363,8 +1363,8 @@ export default function LessonPrototype() {
                   }`}
                 >
                   {isCorrect
-                    ? content.fillBlanks.successMsg || "إجابة صحيحة!"
-                    : "حاول اختيار عبارة أخرى."}
+                    ? content.fillBlanks.successMsg || "إجابة موفّقة!"
+                    : "جرب اختيار عبارة أخرى لمطابقة المعنى."}
                 </p>
               )}
             </div>
@@ -1473,10 +1473,10 @@ export default function LessonPrototype() {
               {vote && (
                 <p className="mt-2.5 text-xs font-semibold text-emerald-700">
                   {vote === "high"
-                    ? "رائع! استمر بنفس الإيقاع."
+                    ? "ممتاز! واصل بنفس الوتيرة."
                     : vote === "medium"
-                    ? "عادي جداً، التمرين الجاي غادي يثبت الفكرة."
-                    : "تقدر ترجع للأفكار الفوق أو تعيد الدرس فأي وقت."}
+                    ? "أمر طبيعي جداً، التمرين القادم سيساعدك على تثبيت الفكرة."
+                    : "يمكنك الرجوع إلى الشرح في الأعلى أو إعادة الدرس في أي وقت."}
                 </p>
               )}
             </div>
@@ -1560,10 +1560,10 @@ export default function LessonPrototype() {
                   </div>
                   <div>
                     <p className="text-xs font-extrabold leading-5 text-emerald-950">
-                      بغيتي الملخصات غادي تلقاهم فالمجموعة ديال الواتساب
+                      ملخصات الدرس متوفرة في مجموعة المراجعة
                     </p>
                     <p className="mt-1 text-[11px] leading-5 text-slate-600">
-                      انضم للمجموعة باش توصل بملخصات الدروس، التمارين المصححة، والمراجعة مع صحابك.
+                      انضم لمجموعة الواتساب لتتوصل بملخصات الدروس والتمارين المصححة وتراجع مع زملائك.
                     </p>
                   </div>
                 </div>
@@ -1690,10 +1690,10 @@ export default function LessonPrototype() {
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <BookOpen size={30} className="mx-auto mb-3 text-blue-600" />
             <h1 className="text-lg font-black text-slate-900">
-              هاد الدرس غير متوفر حالياً
+              هذا الدرس غير متاح حالياً
             </h1>
             <p className="mt-2 text-xs leading-6 text-slate-600">
-              ممكن يكون تم حذفه أو مازال قيد التحضير. رجع لقائمة الدروس أو اختار موديل آخر.
+              قد يكون الدرس قيد التحضير أو تم نقله. يمكنك العودة إلى لائحة الدروس أو اختيار موديل آخر.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2.5">
               {moduleCode && (
@@ -1855,7 +1855,7 @@ export default function LessonPrototype() {
                     <CheckCircle2 size={24} className="shrink-0 text-emerald-700" />
                     <div>
                       <p className="text-sm font-extrabold text-emerald-950">
-                        تبارك الله! كملتي هاد الدرس
+                        ممتاز! أنهيت هذا الدرس بنجاح
                       </p>
                       <p className="text-xs text-emerald-800 tabular-nums">
                         النقاط: {score}
@@ -1896,10 +1896,10 @@ export default function LessonPrototype() {
                   <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/75 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:px-4">
                     <div className="space-y-0.5">
                       <p className="font-extrabold text-emerald-950">
-                        بغيتي الملخصات غادي تلقاهم فالمجموعة ديال الواتساب
+                        ملخصات هذا الدرس متوفرة في مجموعة المراجعة
                       </p>
                       <p className="text-[11px] font-semibold text-emerald-800">
-                        انضم دابا للمجموعة ديال الواتساب باش توصل بجميع الملخصات والتمارين المصححة.
+                        انضم إلى مجموعة الواتساب للحصول على الملخصات والتمارين المصححة.
                       </p>
                     </div>
                     <a
@@ -1916,7 +1916,7 @@ export default function LessonPrototype() {
                   !authUser && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
                       <span className="font-bold text-slate-800">
-                        بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                        تحتاج مساعدة في المراجعة؟ تواصل معنا
                       </span>
                       <a
                         href={buildWhatsAppSubscribeUrl(platformSettings, {
@@ -1928,7 +1928,7 @@ export default function LessonPrototype() {
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
                       >
                         <MessageCircle size={13} />
-                        تواصل فـ واتساب الآن
+                        تواصل عبر واتساب
                       </a>
                     </div>
                   )
@@ -1942,8 +1942,8 @@ export default function LessonPrototype() {
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
                   </span>
                   <span>
-                    اضغط هنا باش نكملو باقي الشرح (
-                    {currentNode ? currentNode.messages.length - nodeMsgCursor : 0} متبقي):
+                    أكمل قراءة باقي الشرح (
+                    {currentNode ? currentNode.messages.length - nodeMsgCursor : 0} أجزاء متبقية):
                   </span>
                 </div>
                 <button
@@ -1968,10 +1968,10 @@ export default function LessonPrototype() {
                   )}
                   <span>
                     {isInputQuiz
-                      ? "اكتب الجواب لتحت:"
+                      ? "اكتب إجابتك في الأسفل:"
                       : currentNode?.type === "quiz"
-                      ? "اختار الجواب الصحيح:"
-                      : "ضغط هنا باش تكمل:"}
+                      ? "اختر الإجابة المناسبة:"
+                      : "اختر للمتابعة:"}
                   </span>
                 </div>
 

@@ -79,10 +79,10 @@ export default function Login() {
               <CheckCircle2 size={24} className="mt-0.5 shrink-0 text-emerald-600" />
               <div className="min-w-0 flex-1">
                 <h1 className="text-xl font-black text-slate-900">
-                  راك مسجل بالحساب ديالك
+                  أنت مسجل الدخول حالياً
                 </h1>
                 <p className="mt-1 break-words text-sm text-slate-600">
-                  الإيميل المسجل:{" "}
+                  البريد الإلكتروني:{" "}
                   <span dir="ltr" className="font-mono-num break-all font-bold text-blue-700">
                     {authUser.email}
                   </span>
@@ -93,14 +93,14 @@ export default function Login() {
                     to={redirectTarget}
                     className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 sm:flex-initial whitespace-nowrap"
                   >
-                    <span>متابعة القراية</span>
+                    <span>متابعة التعلم</span>
                     <ArrowLeft size={14} />
                   </Link>
                   <Link
                     to="/dashboard"
                     className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 sm:flex-initial whitespace-nowrap"
                   >
-                    حسابي وتقدمي
+                    لوحة التقدم
                   </Link>
                 </div>
               </div>
@@ -111,7 +111,7 @@ export default function Login() {
             <StudentAuthPanel
               defaultMode="signin"
               title="تسجيل الدخول لحسابك"
-              description="دخل الإيميل وكلمة المرور ديالك باش تكمل القراية وتحفظ نقطك."
+              description="أدخل بريدك الإلكتروني وكلمة المرور لمتابعة دروسك وحفظ تقدمك."
               onSuccess={() => {
                 navigate(redirectTarget, { replace: true });
               }}
@@ -119,7 +119,7 @@ export default function Login() {
 
             <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-4 text-xs sm:flex-row sm:items-center sm:px-5">
               <span className="font-bold text-slate-800">
-                بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                تحتاج مساعدة في الدخول أو المراجعة؟
               </span>
               <a
                 href={whatsappUrl}
@@ -128,7 +128,7 @@ export default function Login() {
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white transition-colors hover:bg-emerald-700 sm:w-auto whitespace-nowrap"
               >
                 <MessageCircle size={15} />
-                <span>تواصل فـ واتساب الآن</span>
+                <span>تواصل عبر واتساب</span>
               </a>
             </div>
           </div>

@@ -52,10 +52,10 @@ const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
     id: "problem",
     num: "01",
     kicker: "نقطة البداية",
-    title: "قلة المصادر؟",
-    caption: "صعوبة الفهم بوحدك",
+    title: "تشتّت المصادر؟",
+    caption: "المراجعة بوحدك أحياناً صعيبة",
     summary:
-      "ملخصات مبعثرة وشروحات معقدة بالفرنسية كتخليك تحفظ بلا ما تفهم الأساس.",
+      "كثرة الملخصات والمصطلحات التقنية بالفرنسية كتخلي الفهم صعيب إلا ما كانش معاك توجيه واضح.",
     icon: HelpCircle,
     nodeStyle: "bg-rose-50 text-rose-600 ring-1 ring-rose-200",
     kickerStyle: "text-rose-600",
@@ -65,11 +65,11 @@ const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
   {
     id: "lessons",
     num: "02",
-    kicker: "المنهجية",
-    title: "دروس مفصّلة ليك",
-    caption: "بالدارجة + تمارين",
+    kicker: "الفهم",
+    title: "دروس مبسّطة ومرتبة",
+    caption: "بالدارجة + مصطلحات رسمية",
     summary:
-      "دروس مرتبة بالدارجة مع المصطلحات الرسمية، أمثلة تطبيقية وتمارين محلولة.",
+      "شرح هادئ بالدارجة مع الحفاظ على المصطلحات الأكاديمية بالفرنسية، أمثلة تطبيقية وتمارين مصححة.",
     actionLabel: "تصفح الموديلات",
     actionType: "modules",
     icon: BookOpen,
@@ -81,12 +81,12 @@ const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
   {
     id: "cohorts",
     num: "03",
-    kicker: "المرافقة",
-    title: "مجموعات مراجعة",
+    kicker: "المواكبة",
+    title: "مجموعات مراجعة مصغّرة",
     caption: "فوج 5 متدربين",
     summary:
-      "أفواج صغيرة للتفاعل المباشر وتصحيح التمارين فـ حصص Google Meet بلا خجل.",
-    actionLabel: "اكتشف الأفواج",
+      "أفواج صغيرة للتفاعل المباشر، طرح الأسئلة بأريحية، وتصحيح التمارين فـ حصص Google Meet.",
+    actionLabel: "تعرف على الأفواج",
     actionType: "cohorts",
     icon: Users,
     nodeStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
@@ -98,11 +98,11 @@ const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
     id: "languages",
     num: "04",
     kicker: "التواصل المهني",
-    title: "تعلّم اللغات",
+    title: "تطوير اللغات المهنية",
     caption: "فرنسية + إنجليزية",
     summary:
-      "مواكبة فـ لغة المقاولة، كتابة الإيميلات، والتحضير لـ مقابلات الشغل بثقة.",
-    actionLabel: "حصص اللغات",
+      "تدريب عملي على لغة المقاولة، كتابة الإيميلات المهنية، والاستعداد لمقابلات الشغل بهدوء وثقة.",
+    actionLabel: "تفاصيل الحصص",
     actionType: "meet",
     icon: Languages,
     nodeStyle: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
@@ -113,11 +113,11 @@ const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
   {
     id: "goal",
     num: "05",
-    kicker: "النتيجة",
-    title: "وصلتي لهدفك!",
-    caption: "تفوّق وثقة فالشغل",
+    kicker: "الثمرة",
+    title: "ثقة أكبر في المسار",
+    caption: "استعداد للامتحان وسوق الشغل",
     summary:
-      "نقط مشرّفة فـ OFPPT والجامعة، وفهم عملي كيفتح ليك أبواب سوق الشغل.",
+      "فهم عملي كيعاونك فـ فروض وامتحانات التكوين المهني، وكيوجدك لممارسة مهنة التسيير بثقة.",
     icon: Trophy,
     nodeStyle:
       "bg-gradient-to-br from-emerald-600 to-blue-600 text-white shadow-sm",
@@ -191,13 +191,13 @@ export default function Home() {
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
               <div className="flex items-center gap-2 text-sm font-bold text-blue-950">
                 <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
-                <span>مرحبا بعودتك! تقدمك محفوظ.</span>
+                <span>مرحبا بيك من جديد، تقدمك فالدروس محفوظ.</span>
               </div>
               <Link
                 to="/dashboard"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
               >
-                كمل قرايتك
+                متابعة التعلم
                 <ArrowLeft size={14} />
               </Link>
             </div>
@@ -228,7 +228,7 @@ export default function Home() {
               style={{ animationDelay: "110ms" }}
               className="animate-hero-in mx-auto mt-3 max-w-2xl text-sm font-semibold leading-relaxed text-slate-600 sm:text-base"
             >
-              كلشي اللي كتحتاجو باش تفهم التسيير، المحاسبة واللغات بوضوح — من الدرس اللول حتى النجاح فـ الامتحان وسوق الشغل.
+              دروس وتمارين مبسّطة بالدارجة والمصطلحات المهنية باش تفهم مواد التسيير، المحاسبة، واللغات خطوة بخطوة، وتحضّر بثقة للامتحان وسوق الشغل.
             </p>
 
             <div
@@ -239,7 +239,7 @@ export default function Home() {
                 to="/modules"
                 className="group inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
               >
-                <span>ابدأ دابا</span>
+                <span>ابدأ التعلم</span>
                 <ArrowLeft
                   size={18}
                   className="transition-transform duration-200 group-hover:-translate-x-0.5"
@@ -252,7 +252,7 @@ export default function Home() {
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <Users size={16} className="shrink-0 text-blue-600" />
-                <span>أفواج 5 متدربين</span>
+                <span>أفواج المراجعة</span>
               </button>
 
               <button
@@ -270,7 +270,7 @@ export default function Home() {
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <BookOpen size={16} className="shrink-0 text-emerald-600" />
-                <span>محتوى المنصة</span>
+                <span>نظرة على المحتوى</span>
               </button>
             </div>
 
@@ -283,14 +283,14 @@ export default function Home() {
               <div className="mb-5 flex flex-col items-start justify-between gap-1 border-b border-slate-200/80 pb-3.5 sm:flex-row sm:items-end sm:gap-4">
                 <div>
                   <p className="text-[11px] font-extrabold tracking-wide text-blue-700 sm:text-xs">
-                    خارطة التعلم فـ المنصة · ملخص شامل فـ 5 خطوات
+                    مسار التعلم · 5 خطوات واضحة
                   </p>
                   <h2 className="mt-1 text-lg font-black text-slate-950 sm:text-xl">
-                    من الحيرة بوحدك حتى التفوق فـ الامتحان وسوق الشغل
+                    رفقة تعليمية تمشي معاك من الفهم الأول حتى الاستعداد المهني
                   </h2>
                 </div>
                 <p className="text-xs font-semibold text-slate-500">
-                  مسار واضح كيمشي معاك خطوة بخطوة
+                  خطوات عملية كتنظم ليك المراجعة بلا تشتت
                 </p>
               </div>
 

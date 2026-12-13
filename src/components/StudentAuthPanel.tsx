@@ -28,7 +28,7 @@ interface StudentAuthPanelProps {
 
 export default function StudentAuthPanel({
   title = "سجل الدخول لحفظ تقدمك",
-  description = "افتح حسابك باش يتحفظو دروسك ونقطك وتكمل قرايتك من أي هاتف أو حاسوب.",
+  description = "سجّل دخولك باش يتحفظ تقدمك في الدروس والنقاط وتكمل المراجعة من أي جهاز.",
   onSuccess,
   compact = false,
   defaultMode = "signin",
@@ -50,21 +50,21 @@ export default function StudentAuthPanel({
   const mapAuthError = (message: string) => {
     const lower = message.toLowerCase();
     if (lower.includes("invalid login credentials")) {
-      return "البريد الإلكتروني أو كلمة المرور ما صحيحاش. تأكد منها أو ضغط على «نسيت كلمة المرور؟».";
+      return "البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من المعطيات أو استخدم خيار «نسيت كلمة المرور؟».";
     }
     if (lower.includes("email not confirmed")) {
-      return "الحساب كيحتاج تأكيد من الإيميل: فتح البريد الإلكتروني ديالك وضغط على رابط التأكيد.";
+      return "الحساب يحتاج إلى تأكيد: افتح بريدك الإلكتروني واضغط على رابط التفعيل.";
     }
     if (lower.includes("user already registered")) {
-      return "هاد البريد الإلكتروني عندو حساب من قبل. ضغط على «دخول» وسجل بيه مباشرة.";
+      return "هذا البريد الإلكتروني مسجل مسبقاً. يمكنك تسجيل الدخول مباشرة.";
     }
     if (lower.includes("password should be at least")) {
-      return "كلمة المرور خاصها تكون فيها 6 أحرف أو أرقام على الأقل.";
+      return "كلمة المرور يجب أن تتكون من 6 أحرف أو أرقام على الأقل.";
     }
     if (lower.includes("rate limit") || lower.includes("too many requests")) {
-      return "درتي بزاف ديال المحاولات دقة وحدة. تسنى دقيقة وعاود جرب.";
+      return "تم تسجيل عدة محاولات متتالية. انتظر دقيقة ثم حاول مجدداً.";
     }
-    return "وقع خطأ بسيط، تأكد من المعلومات أو تواصل معانا فـ واتساب.";
+    return "حدث خطأ أثناء الاتصال. تأكد من معطياتك أو تواصل معنا عبر واتساب للمساعدة.";
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -73,12 +73,12 @@ export default function StudentAuthPanel({
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("كتب البريد الإلكتروني ديالك بشكل صحيح (مثال: ahmed@gmail.com).");
+      setErrorMsg("يرجى إدخال بريد إلكتروني صحيح (مثال: ahmed@gmail.com).");
       return;
     }
 
     if (mode !== "reset" && password.length < 6) {
-      setErrorMsg("كلمة المرور خاصها تكون فيها 6 أحرف أو أرقام على الأقل.");
+      setErrorMsg("كلمة المرور يجب أن تتكون من 6 أحرف أو أرقام على الأقل.");
       return;
     }
 
@@ -97,7 +97,7 @@ export default function StudentAuthPanel({
           return;
         }
         setInfoMsg(
-          "صيفطنا ليك رابط تبديل كلمة المرور فـ البريد الإلكتروني ديالك. فتح الإيميل وضغط على الرابط."
+          "أرسلنا رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني. يرجى تفقد صندوق الوارد."
         );
         return;
       }
@@ -145,7 +145,7 @@ export default function StudentAuthPanel({
           onSuccess?.(data.user);
         } else {
           setInfoMsg(
-            "تم إنشاء حسابك! فتح البريد الإلكتروني ديالك باش تأكد الحساب، ومن بعد ضغط على «دخول»."
+            "تم إنشاء حسابك بنجاح. يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إليك، ثم تسجيل الدخول."
           );
           setMode("signin");
         }
@@ -158,7 +158,7 @@ export default function StudentAuthPanel({
   if (!isSupabaseConfigured || !supabase) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-        تسجيل الحسابات غير مفعل حالياً فهاد النسخة التجريبية.
+        تسجيل الحسابات غير مفعل حالياً في هذه النسخة.
       </div>
     );
   }
@@ -174,7 +174,7 @@ export default function StudentAuthPanel({
         <div className="max-w-xl">
           <div className="inline-flex items-center gap-2 text-xs font-extrabold text-blue-600">
             <Lock size={15} className="text-blue-600" />
-            <span>حسابك الشخصي لحفظ الدروس والنقط</span>
+            <span>حسابك التعليمي لحفظ التقدم</span>
           </div>
           <h2 className="mt-1.5 text-lg font-black text-slate-900">{title}</h2>
           <p className="mt-1 text-xs leading-6 text-slate-600 sm:text-sm">
@@ -241,7 +241,7 @@ export default function StudentAuthPanel({
             </div>
             <div className="sm:col-span-6">
               <label className="mb-1 block text-xs font-bold text-slate-700">
-                رقم الواتساب (باش نتواصلو معاك إلا بغيتي)
+                رقم الواتساب (اختياري)
               </label>
               <div className="relative">
                 <Phone
@@ -271,7 +271,7 @@ export default function StudentAuthPanel({
           }
         >
           <label className="mb-1 block text-xs font-bold text-slate-700">
-            البريد الإلكتروني (Gmail أو غيرو)
+            البريد الإلكتروني
           </label>
           <div className="relative">
             <Mail
@@ -307,7 +307,7 @@ export default function StudentAuthPanel({
                   }}
                   className="min-h-[28px] text-[11px] font-bold text-blue-600 hover:underline"
                 >
-                  نسيتي كلمة المرور؟
+                  نسيت كلمة المرور؟
                 </button>
               )}
             </div>
@@ -361,7 +361,7 @@ export default function StudentAuthPanel({
                 ? "إرسال رابط الاسترجاع"
                 : mode === "signin"
                 ? "دخول"
-                : "إنشاء حساب مجاني"}
+                : "إنشاء الحساب"}
             </span>
           </button>
         </div>
@@ -378,7 +378,7 @@ export default function StudentAuthPanel({
             }}
             className="font-bold text-blue-600 hover:underline"
           >
-            ← رجوع لتسجيل الدخول
+            ← الرجوع لتسجيل الدخول
           </button>
           <a
             href={whatsappHelpUrl}
@@ -387,7 +387,7 @@ export default function StudentAuthPanel({
             className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:underline"
           >
             <MessageCircle size={14} />
-            لقيتي مشكل؟ نعاونوك فـ واتساب
+            واجهت مشكلة؟ تواصل معنا عبر واتساب
           </a>
         </div>
       )}
@@ -402,7 +402,7 @@ export default function StudentAuthPanel({
             className="inline-flex shrink-0 items-center gap-1 text-emerald-700 underline whitespace-nowrap"
           >
             <MessageCircle size={13} />
-            مساعدة واتساب
+            طلب المساعدة عبر واتساب
           </a>
         </div>
       )}

@@ -70,28 +70,28 @@ export default function PaidLessonModal({
   const isBonusForSubscribers = isSubscriberBonusModule(targetModule);
 
   const badgeLabel = isSuspended
-    ? "الحساب موقوف مؤقتاً"
+    ? "الحساب معلّق مؤقتاً"
     : isExpired
-    ? "انتهت مدة الاشتراك"
+    ? "انتهت فترة الاشتراك"
     : isBonusForSubscribers
-    ? "مجاني للمشتركين · خارج المنهج"
-    : "درس غير مجاني · خاص بالمشتركين";
+    ? "ميزة إضافية للمشتركين"
+    : "متاح ضمن الاشتراك";
 
   const headline = isSuspended
-    ? "هاد الحساب موقوف مؤقتاً"
+    ? "هذا الحساب غير مفعّل حالياً"
     : isExpired
-    ? "انتهت صلاحية هاد الموديل فحسابك"
+    ? "انتهت فترة تفعيل هذا الموديل في حسابك"
     : isBonusForSubscribers
-    ? "هاد الموديل هدية مجانية لجميع المشتركين"
-    : "هاد الدرس مخصّص للمشتركين فقط";
+    ? "هذا المسار متاح تلقائياً مع اشتراكك"
+    : "هذا الدرس متاح ضمن الاشتراك";
 
   const subtext = isSuspended
-    ? "تواصل معانا فـ واتساب باش نراجعو حالة الحساب ديالك ونرجعو ليك الولوج."
+    ? "تواصل معانا عبر واتساب باش نراجعو وضعية حسابك ونعاونوك تسترجع الدخول."
     : isExpired
-    ? "تقدر تجدّد التفعيل بضغطة وحدة عبر واتساب وتكمّل المراجعة من البلاصة فين وقفتي."
+    ? "إلا بغيتي تكمل المراجعة ديال هذا الموديل، تقدر تجدّد التفعيل عبر واتساب وتواصل من النقطة فين وقفتي."
     : isBonusForSubscribers
-    ? "غير تفعّل اشتراكك فـ أي موديل دراسي، كيتفتح ليك مسار الفرنسية المهنية كامل تلقائياً وبالمجان:"
-    : "باش تضمن الفهم الكامل وتوجد مزيان للامتحان، هاد الدرس مفتوح للمنضمين معنا:";
+    ? "بمجرد اشتراكك في أي وحدة دراسية، كيتفتح ليك مسار الفرنسية المهنية تلقائياً باش تطور لغتك:"
+    : "باش تتابع الشرح التفاعلي وتستفد من التمارين المصححة ديال هذا الدرس، يمكنك الانضمام عبر الاشتراك:";
 
   return (
     <div
@@ -151,11 +151,11 @@ export default function PaidLessonModal({
             </div>
             <div className="flex items-center gap-2.5">
               <FileText size={15} className="shrink-0 text-emerald-600" />
-              <span>ملخص PDF مركز وواجد للمراجعة ليلة الامتحان</span>
+              <span>ملخصات مركّزة ومنظمة تساعدك في المراجعة</span>
             </div>
             <div className="flex items-center gap-2.5">
               <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
-              <span>بغيتي نعاونوك فالمراجعة؟ نشرحو ليك كيفاش تفتح هاد الدرس</span>
+              <span>مرافقة وتوجيه عبر واتساب عند الحاجة لأي توضيح</span>
             </div>
           </div>
         )}
@@ -168,7 +168,7 @@ export default function PaidLessonModal({
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
           >
             <MessageCircle size={18} />
-            <span>تواصل فـ واتساب الآن</span>
+            <span>تواصل عبر واتساب</span>
           </a>
 
           {!isAuthenticated && (
@@ -178,19 +178,19 @@ export default function PaidLessonModal({
               className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap"
             >
               <LogIn size={15} className="text-blue-600" />
-              <span>ديجا عندك حساب؟ سجل الدخول</span>
+              <span>عندك حساب بالفعل؟ تسجيل الدخول</span>
             </Link>
           )}
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs font-bold">
-          <span className="text-slate-500">الدروس المجانية متاحة مباشرة فـ الموديل</span>
+          <span className="text-slate-500">الدروس المفتوحة متاحة مباشرة داخل الموديل</span>
           <button
             type="button"
             onClick={onClose}
             className="text-blue-600 hover:underline whitespace-nowrap"
           >
-            رجوع للدروس
+            الرجوع إلى الدروس
           </button>
         </div>
       </div>

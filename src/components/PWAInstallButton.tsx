@@ -44,10 +44,10 @@ export default function PWAInstallButton({
             </div>
             <div>
               <h3 className="text-sm font-black text-slate-900">
-                ثبّت منصة Gestion Bdarija فـ هاتفك بحال التطبيق
+                أضف منصة Gestion Bdarija إلى شاشة هاتفك
               </h3>
               <p className="mt-0.5 text-xs leading-6 text-slate-600">
-                افتح الدروس بضغطة وحدة من شاشة الهاتف بلا ما تعاود تقلب على الرابط فالمتصفح.
+                وصول أسرع لدروسك مباشرة من شاشة الهاتف دون الحاجة للبحث عن الرابط في المتصفح.
               </p>
             </div>
           </div>
@@ -58,7 +58,7 @@ export default function PWAInstallButton({
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap"
           >
             <Download size={16} />
-            <span>{isInstallable ? "تثبيت التطبيق دابا" : "كيفاش نثبت التطبيق؟"}</span>
+            <span>{isInstallable ? "تثبيت التطبيق" : "طريقة التثبيت"}</span>
           </button>
         </div>
       ) : (
@@ -84,7 +84,7 @@ export default function PWAInstallButton({
               <div className="flex items-center gap-2 text-blue-600">
                 <Smartphone size={20} />
                 <h3 className="text-base font-black text-slate-900">
-                  تثبيت التطبيق فـ هاتفك
+                  إضافة المنصة إلى هاتفك
                 </h3>
               </div>
               <button
@@ -100,33 +100,33 @@ export default function PWAInstallButton({
             {isIOS ? (
               <ol className="space-y-2.5 text-xs leading-6 text-slate-700">
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">1.</span> ضغط على أيقونة المشاركة{" "}
+                  <span className="font-extrabold text-slate-900">1.</span> اضغط على أيقونة المشاركة{" "}
                   <span className="inline-flex items-center gap-1 font-bold text-blue-600">
                     <Share size={13} /> (Share)
                   </span>{" "}
-                  فـ أسفل متصفح Safari.
+                  في أسفل متصفح Safari.
                 </li>
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">2.</span> هبط لتحت واختار{" "}
+                  <span className="font-extrabold text-slate-900">2.</span> مرّر للأسفل واختر{" "}
                   <span className="font-bold text-slate-900">«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</span>.
                 </li>
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">3.</span> ضغط على{" "}
-                  <span className="font-bold text-emerald-700">«إضافة» (Add)</span> باش تبان الأيقونة فالشاشة.
+                  <span className="font-extrabold text-slate-900">3.</span> اضغط على{" "}
+                  <span className="font-bold text-emerald-700">«إضافة» (Add)</span> لتظهر الأيقونة على شاشتك.
                 </li>
               </ol>
             ) : (
               <ol className="space-y-2.5 text-xs leading-6 text-slate-700">
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">1.</span> فتح قائمة المتصفح (3 نقط الفوق على اليمين أو الشمال).
+                  <span className="font-extrabold text-slate-900">1.</span> افتح قائمة المتصفح (النقاط الثلاث في الأعلى).
                 </li>
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">2.</span> اختار{" "}
+                  <span className="font-extrabold text-slate-900">2.</span> اختر{" "}
                   <span className="font-bold text-slate-900">«تثبيت التطبيق»</span> أو{" "}
                   <span className="font-bold text-slate-900">«الإضافة إلى الشاشة الرئيسية»</span>.
                 </li>
                 <li className="rounded-xl bg-slate-50 p-3">
-                  <span className="font-extrabold text-slate-900">3.</span> أكد التثبيت وغادي يولي عندك تطبيق سريع فالتلفون.
+                  <span className="font-extrabold text-slate-900">3.</span> أكّد التثبيت وستظهر أيقونة المنصة مباشرة على هاتفك.
                 </li>
               </ol>
             )}

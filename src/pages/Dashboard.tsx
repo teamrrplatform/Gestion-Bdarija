@@ -394,7 +394,7 @@ export default function Dashboard() {
     if (newPassword.length < 6) {
       setPasswordFeedback({
         type: "error",
-        text: "كلمة المرور الجديدة خاصها تكون فيها 6 أحرف أو أرقام على الأقل.",
+        text: "كلمة المرور الجديدة يجب أن تتكون من 6 أحرف أو أرقام على الأقل.",
       });
       return;
     }
@@ -405,14 +405,14 @@ export default function Dashboard() {
     if (error) {
       setPasswordFeedback({
         type: "error",
-        text: "تعذر تحديث كلمة المرور. عاود فتح الرابط من البريد الإلكتروني.",
+        text: "تعذر تحديث كلمة المرور. يرجى إعادة فتح الرابط المرسل إلى بريدك الإلكتروني.",
       });
       return;
     }
     setNewPassword("");
     setPasswordFeedback({
       type: "success",
-      text: "تم حفظ كلمة المرور الجديدة بنجاح!",
+      text: "تم حفظ كلمة المرور الجديدة بنجاح.",
     });
     setTimeout(() => {
       setPasswordRecoveryOpen(false);
@@ -466,16 +466,16 @@ export default function Dashboard() {
                             (unlocked.length === 0 &&
                               userProfile?.subscription_tier === "paid")
                           ) {
-                            return "مشترك مفعّل (كل الموديلات مفتوحة)";
+                            return "حساب مشترك (جميع الموديلات متاحة)";
                           }
-                          return `مشترك مفعّل (${unlocked.join(" · ")})`;
+                          return `حساب مشترك (${unlocked.join(" · ")})`;
                         })()
                       : userProfile?.is_active === false ||
                         userProfile?.subscription_status === "suspended"
-                      ? "الحساب موقوف مؤقتاً"
-                      : "حساب مجاني"
+                      ? "الحساب غير مفعّل حالياً"
+                      : "حساب أساسي"
                   }`
-                : "تبع الدروس والنقاط ديالك فـ مكان واحد."}
+                : "تابع تقدمك في الدروس والنقاط في مكان واحد."}
             </p>
           </div>
 
@@ -539,10 +539,10 @@ export default function Dashboard() {
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-lg font-black text-slate-900">
-                  بغيتي نعاونوك فالمراجعة؟ تواصل معانا
+                  تحتاج مساعدة في المراجعة أو حفظ تقدمك؟
                 </h2>
                 <p className="mt-1 text-xs leading-6 text-slate-600">
-                  صيفط لينا رسالة فـ واتساب، ونعاونوك تفهم الدروس وتوجد للامتحان.
+                  سجّل دخولك لحفظ تقدمك في الدروس، أو تواصل معنا عبر واتساب لأي توجيه.
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-2 sm:items-end">
@@ -552,7 +552,7 @@ export default function Dashboard() {
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap sm:w-auto"
                 >
-                  <span>تواصل فـ واتساب الآن</span>
+                  <span>تواصل عبر واتساب</span>
                   <ArrowLeft size={14} />
                 </a>
                 <Link
@@ -560,7 +560,7 @@ export default function Dashboard() {
                   className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap sm:w-auto"
                 >
                   <LogIn size={14} className="text-blue-600" />
-                  <span>ديجا عندك حساب؟ سجل الدخول</span>
+                  <span>عندك حساب بالفعل؟ تسجيل الدخول</span>
                 </Link>
               </div>
             </div>
@@ -731,7 +731,7 @@ export default function Dashboard() {
           <section aria-label="الدروس الجارية" className="mb-10">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-extrabold text-slate-900">
-                كمل الدروس اللي بديتي فيها
+                أكمل الدروس التي بدأتها
               </h2>
               <span className="text-xs font-semibold text-slate-500 tabular-nums">
                 {summary.inProgressLessons.length} قيد المتابعة
@@ -795,13 +795,13 @@ export default function Dashboard() {
             >
               <div className="min-w-0">
                 <p className="text-xs font-extrabold text-blue-600">
-                  {!hasAnySavedProgress ? "منين تبدا دابا؟" : "نقطة البداية المقترحة"}
+                  {!hasAnySavedProgress ? "من أين تبدأ؟" : "نقطة البداية المقترحة"}
                 </p>
                 <h2 className="mt-1 text-lg font-extrabold text-slate-900">
                   {summary.completedLessons === summary.totalLessons && summary.totalLessons > 0
-                    ? "تبارك الله عليك! كملتي جميع الدروس المتاحة حالياً"
+                    ? "ممتاز! أكملت جميع الدروس المتاحة حالياً"
                     : !hasAnySavedProgress
-                    ? `ابدأ أول درس مجاني: ${summary.nextLesson.lesson.title}`
+                    ? `ابدأ بأول درس مفتوح: ${summary.nextLesson.lesson.title}`
                     : `ابدأ بدرس: ${summary.nextLesson.lesson.title}`}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
@@ -821,7 +821,7 @@ export default function Dashboard() {
                 >
                   {summary.completedLessons === summary.totalLessons && summary.totalLessons > 0
                     ? "مراجعة الدرس"
-                    : "ابدأ الآن"}
+                    : "ابدأ الدرس"}
                   <ArrowLeft size={16} />
                 </Link>
                 {!hasAnySavedProgress && (
@@ -903,7 +903,7 @@ export default function Dashboard() {
             </div>
           ) : moduleRows.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-              <p className="font-bold text-slate-700">ما لقيناش موديل بهاد الفلتر.</p>
+              <p className="font-bold text-slate-700">لا توجد موديلات مطابقة لبحثك حالياً.</p>
               <button
                 type="button"
                 onClick={() => {
@@ -912,7 +912,7 @@ export default function Dashboard() {
                 }}
                 className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
               >
-                عرض الكل
+                عرض جميع الموديلات
               </button>
             </div>
           ) : (

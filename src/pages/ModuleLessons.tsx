@@ -92,7 +92,7 @@ export default function ModuleLessons() {
       });
       setProgressMap(nextMap);
     } catch {
-      setError("وقع خطأ أثناء تحميل دروس هاد الموديل. عاود المحاولة.");
+      setError("تعذر تحميل دروس هذا الموديل حالياً. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.");
     } finally {
       setLoading(false);
     }
@@ -186,8 +186,8 @@ export default function ModuleLessons() {
                 <span aria-hidden="true" className="text-white/40">·</span>
                 <span className="font-bold text-emerald-200">
                   {module?.freeForSubscribers
-                    ? "مفعّل مجاناً مع اشتراكك"
-                    : "هاد الموديل مفعّل فـ اشتراكك"}
+                    ? "متاح مجاناً مع اشتراكك"
+                    : "هذا الموديل مفعّل في حسابك"}
                 </span>
               </>
             ) : (
@@ -195,7 +195,7 @@ export default function ModuleLessons() {
                 <>
                   <span aria-hidden="true" className="text-white/40">·</span>
                   <span className="font-bold text-amber-200">
-                    مجاني للمشتركين (خارج المنهج)
+                    متاح للمشتركين · خارج المنهج
                   </span>
                 </>
               )
@@ -259,27 +259,27 @@ export default function ModuleLessons() {
           <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-6 text-center sm:p-10">
             <BookOpen className="mx-auto mb-3 text-blue-400" size={34} />
             <h2 className="text-base font-extrabold text-slate-800">
-              مازال ما كايناش دروس فهاد الموديل حالياً
+              لا توجد دروس منشورة في هذا الموديل حالياً
             </h2>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Link
                 to="/module/M104"
                 className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
               >
-                دروس المحاسبة العامة (M104)
+                استكشاف دروس المحاسبة العامة (M104)
               </Link>
               <Link
                 to="/modules"
                 className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
               >
-                رجوع للموديلات
+                الرجوع إلى الموديلات
               </Link>
             </div>
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-xs font-bold text-blue-700">
-              اختار الدرس باش تبدا:
+              اختر الدرس الذي تود البدء به:
             </p>
             {lessons.map((lesson, index) => {
               const status = getLessonStatus(
@@ -313,9 +313,9 @@ export default function ModuleLessons() {
                   >
                     {lesson.access_level === "paid"
                       ? isLocked
-                        ? "غير مجاني · للمشتركين"
+                        ? "ضمن الاشتراك"
                         : "مفتوح"
-                      : "مباشر"}
+                      : "مفتوح"}
                   </span>
                   <span aria-hidden="true">·</span>
                   {status.completed ? (
@@ -325,9 +325,9 @@ export default function ModuleLessons() {
                   ) : status.started ? (
                     <span className="font-bold text-blue-600">قيد المتابعة</span>
                   ) : isLocked ? (
-                    <span>متاح بعد الانضمام</span>
+                    <span>متاح للمشتركين</span>
                   ) : (
-                    <span>جاهز</span>
+                    <span>جاهز للبدء</span>
                   )}
                 </>
               );

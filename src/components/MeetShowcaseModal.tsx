@@ -39,14 +39,14 @@ const MEET_MARKETING_PILLARS = [
   {
     id: "tips",
     title: "نصائح وتوجيه",
-    desc: "طرق المراجعة، أسرار التفوق فالامتحانات، وتوجيهات سوق الشغل.",
+    desc: "منهجية المراجعة، الاستعداد للامتحانات، وتوجيهات عملية لسوق الشغل.",
     icon: Lightbulb,
     accent: "text-amber-300",
   },
   {
     id: "languages",
     title: "ممارسة اللغات",
-    desc: "تدريب حي على الفرنسية والإنجليزية المهنية وسط جو تفاعلي بلا حشمة.",
+    desc: "تدريب حي على الفرنسية والإنجليزية المهنية وسط جو تفاعلي هادئ.",
     icon: Languages,
     accent: "text-blue-300",
   },
@@ -145,13 +145,13 @@ export default function MeetShowcaseModal({
               id="meet-modal-title"
               className="text-balance text-xl font-black leading-snug text-white sm:text-2xl"
             >
-              فايتك كثير فالحصص المباشرة مع{" "}
+              تعلّم وتفاعل مباشرة مع{" "}
               <span className="bg-gradient-to-l from-amber-300 via-amber-200 to-blue-300 bg-clip-text text-transparent">
                 المجموعة ديالك
               </span>
             </h2>
             <p className="mx-auto mt-2 max-w-xl text-xs leading-6 text-slate-300 sm:text-sm">
-              المنصة ما كتوقفش غير عند الدروس المكتوبة — كل مجموعة عندها لقاء تفاعلي عبر{" "}
+              المراجعة ما كتوقفش عند القراءة بوحدها — كل مجموعة عندها لقاء تفاعلي عبر{" "}
               <span dir="ltr" className="font-bold text-amber-300">
                 Google Meet
               </span>{" "}
@@ -209,7 +209,7 @@ export default function MeetShowcaseModal({
                   <Lock size={14} />
                 </div>
                 <span className="mt-1.5 text-[11px] font-black text-amber-200">
-                  مقعدك هنا
+                  مكان للمشاركة
                 </span>
               </a>
             </div>
@@ -290,7 +290,7 @@ export default function MeetShowcaseModal({
             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-3.5 py-2 text-xs font-black text-slate-950 shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-[0.98] whitespace-nowrap sm:w-auto sm:px-5 sm:text-sm"
           >
             <MessageCircle size={16} />
-            <span>سجّل اهتمامك وانضم عبر واتساب</span>
+            <span>اطلب الانضمام عبر واتساب</span>
             <ArrowLeft size={14} />
           </a>
         </div>

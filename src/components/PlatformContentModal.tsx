@@ -14,7 +14,7 @@ const MODAL_REVIEWS = [
   {
     name: "سلمى",
     context: "OFPPT · الدار البيضاء",
-    quote: "الشرح بالدارجة مع المصطلحات الفرنسية فهمت Le Bilan و la partie double فـ نهار واحد.",
+    quote: "الشرح بالدارجة مع المصطلحات الفرنسية عاونّي نفهم Le Bilan و la partie double بوضوح.",
   },
   {
     name: "يوسف شبهان",
@@ -101,7 +101,7 @@ export default function PlatformContentModal({
               </span>
             </h2>
             <p className="mx-auto mt-2 max-w-xl text-xs leading-6 text-slate-300 sm:text-sm">
-              كل موديل مقسم لدروس تفاعلية بالدارجة، مصطلحات فرنسية مضبوطة، وملخصات جاهزة للامتحان.
+              كل وحدة مقسّمة لدروس تفاعلية بالدارجة، مصطلحات مهنية بالفرنسية، وتمارين تساعدك على التحضير للامتحان.
             </p>
           </div>
 
@@ -219,7 +219,7 @@ export default function PlatformContentModal({
         {/* Bottom CTA Strip */}
         <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-blue-500/20 bg-slate-950/90 px-4 py-3.5 sm:px-6">
           <span className="text-xs font-bold text-slate-300">
-            الدروس المفتوحة كتخدم مباشرة بلا تسجيل
+            الدروس المفتوحة متاحة مباشرة دون تسجيل
           </span>
 
           <Link
