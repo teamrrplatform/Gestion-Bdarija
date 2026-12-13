@@ -32,6 +32,15 @@ export default function MobileBottomNav() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!helpOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHelpOpen(false);
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [helpOpen]);
+
   // Hide inside full-screen lesson chat & admin dashboards
   const isLessonView =
     location.pathname.includes("/lesson/") && location.pathname.startsWith("/module/");
@@ -54,7 +63,7 @@ export default function MobileBottomNav() {
       <nav
         dir="rtl"
         aria-label="شريط التنقل السريع للهاتف"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         <div className="grid h-14 grid-cols-4 items-center px-1">
           <Link
@@ -114,7 +123,7 @@ export default function MobileBottomNav() {
           <div
             dir="rtl"
             onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl border-t border-slate-200 bg-white p-5 pb-7 shadow-xl"
+            className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-slate-200 bg-white p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl"
           >
             <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
             <div className="flex items-center justify-between gap-2">
@@ -125,7 +134,7 @@ export default function MobileBottomNav() {
                 type="button"
                 onClick={() => setHelpOpen(false)}
                 aria-label="إغلاق"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"
               >
                 <X size={18} />
               </button>

@@ -630,7 +630,7 @@ export default function AdminUsers() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
               <Link
                 to="/admin/lessons"
                 className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
@@ -803,7 +803,7 @@ export default function AdminUsers() {
         </section>
 
         {/* Sub-Tabs: Users vs Access Rules */}
-        <div className="mb-6 inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
+        <div className="mb-6 inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
           <button
             type="button"
             onClick={() => setActiveTab("users")}
@@ -834,7 +834,7 @@ export default function AdminUsers() {
         {activeTab === "users" && (
           <section aria-label="قائمة المشتركين">
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
                 {(
                   [
                     { id: "all", label: "الكل" },
@@ -869,7 +869,7 @@ export default function AdminUsers() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="بحث بالاسم، الإيميل أو الهاتف..."
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-9 pl-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:w-72"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-9 pl-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:w-72 sm:text-xs"
                 />
               </div>
             </div>
@@ -918,7 +918,7 @@ export default function AdminUsers() {
                     return (
                       <div
                         key={user.id}
-                        className="p-5 transition-colors hover:bg-slate-50/70"
+                        className="p-4 transition-colors hover:bg-slate-50/70 sm:p-5"
                       >
                         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                           <div className="min-w-0 flex-1 space-y-1.5">
@@ -948,7 +948,7 @@ export default function AdminUsers() {
                                 ·
                               </span>
 
-                              <span dir="ltr" className="font-mono-num text-slate-900">
+                              <span dir="ltr" className="font-mono-num break-all text-slate-900">
                                 {user.email}
                               </span>
 
@@ -1157,7 +1157,7 @@ export default function AdminUsers() {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
                               {MODULES_CATALOG.map((mod) => {
                                 const isUnlocked = effectiveModules.includes(mod.code.toUpperCase());
                                 return (
@@ -1357,23 +1357,24 @@ export default function AdminUsers() {
           role="dialog"
           aria-modal="true"
           aria-label="تعديل بيانات المشترك"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-xs sm:p-4"
         >
           <form
             onSubmit={(e) => void handleSaveEditModal(e)}
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:p-6"
           >
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="min-w-0">
                 <h2 className="text-base font-black text-slate-900">تعديل حساب المشترك</h2>
-                <p dir="ltr" className="font-mono-num text-xs text-slate-500">
+                <p dir="ltr" className="font-mono-num break-all text-xs text-slate-500">
                   {editingUser.email}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                aria-label="إغلاق"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
               >
                 <X size={18} />
               </button>
@@ -1491,7 +1492,7 @@ export default function AdminUsers() {
                     </button>
                   </div>
                 </div>
-                <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 min-[380px]:grid-cols-2">
                   {MODULES_CATALOG.map((mod) => {
                     const checked = editUnlockedModules.includes(mod.code.toUpperCase());
                     return (

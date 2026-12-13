@@ -82,14 +82,14 @@ export default function PlatformContentModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق النافذة"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
           >
             <X size={17} />
           </button>
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="relative flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="relative flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="text-center">
             <h2
               id="platform-content-modal-title"
@@ -129,31 +129,31 @@ export default function PlatformContentModal({
                 dir="ltr"
                 className="mt-4 overflow-hidden rounded-xl border border-blue-500/25 bg-slate-950/75"
               >
-                <div className="grid grid-cols-12 border-b border-slate-800 bg-slate-900/90 px-3.5 py-2 text-[11px] font-bold text-slate-300">
-                  <span className="col-span-6">Compte (CGNC)</span>
-                  <span className="col-span-3 text-right">Débit</span>
-                  <span className="col-span-3 text-right">Crédit</span>
+                <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_1fr] border-b border-slate-800 bg-slate-900/90 px-2.5 py-2 text-[11px] font-bold text-slate-300 sm:px-3.5">
+                  <span>Compte (CGNC)</span>
+                  <span className="text-right">Débit</span>
+                  <span className="text-right">Crédit</span>
                 </div>
-                <div className="divide-y divide-slate-800/80 text-xs">
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2.5">
-                    <span className="col-span-6 truncate font-bold text-slate-100">
+                <div className="divide-y divide-slate-800/80 text-[11px] sm:text-xs">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_1fr] items-center gap-1 px-2.5 py-2.5 sm:px-3.5">
+                    <span className="truncate font-bold text-slate-100">
                       <span className="font-mono-num text-blue-400">5141</span> Banque
                     </span>
-                    <span className="col-span-3 text-right font-mono-num font-bold text-amber-300 tabular-nums">
+                    <span className="text-right font-mono-num font-bold text-amber-300 tabular-nums whitespace-nowrap">
                       15 000,00
                     </span>
-                    <span className="col-span-3 text-right font-mono-num text-slate-500 tabular-nums">
+                    <span className="text-right font-mono-num text-slate-500 tabular-nums">
                       —
                     </span>
                   </div>
-                  <div className="grid grid-cols-12 items-center px-3.5 py-2.5">
-                    <span className="col-span-6 truncate font-bold text-slate-100">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_1fr] items-center gap-1 px-2.5 py-2.5 sm:px-3.5">
+                    <span className="truncate font-bold text-slate-100">
                       <span className="font-mono-num text-slate-400">1111</span> Capital Social
                     </span>
-                    <span className="col-span-3 text-right font-mono-num text-slate-500 tabular-nums">
+                    <span className="text-right font-mono-num text-slate-500 tabular-nums">
                       —
                     </span>
-                    <span className="col-span-3 text-right font-mono-num font-bold text-blue-200 tabular-nums">
+                    <span className="text-right font-mono-num font-bold text-blue-200 tabular-nums whitespace-nowrap">
                       15 000,00
                     </span>
                   </div>
@@ -225,7 +225,7 @@ export default function PlatformContentModal({
           <Link
             to="/modules"
             onClick={onClose}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-5 py-2 text-xs font-black text-slate-950 transition-transform duration-150 hover:brightness-105 active:scale-[0.98] whitespace-nowrap"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-5 py-2 text-xs font-black text-slate-950 transition-transform duration-150 hover:brightness-105 active:scale-[0.98] whitespace-nowrap sm:w-auto"
           >
             <span>تصفح كل الموديلات</span>
             <ArrowLeft size={14} />

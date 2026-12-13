@@ -233,6 +233,21 @@ export default function LessonPrototype() {
     return fallbackIndex;
   };
 
+  useEffect(() => {
+    if (!isSidebarOpen && !lightboxImage) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (lightboxImage) {
+          setLightboxImage(null);
+        } else {
+          setIsSidebarOpen(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isSidebarOpen, lightboxImage]);
+
   // Load lesson data + access decision (re-runs when auth user changes)
   useEffect(() => {
     if (!authChecked) return;
@@ -909,7 +924,7 @@ export default function LessonPrototype() {
                       }
                       className={
                         aspect === "auto"
-                          ? "h-auto max-h-[460px] w-full object-contain"
+                          ? "h-auto max-h-[52vh] w-full object-contain sm:max-h-[460px]"
                           : "h-full w-full object-contain"
                       }
                     />
@@ -924,7 +939,7 @@ export default function LessonPrototype() {
                       })
                     }
                     aria-label="عرض الصورة بالحجم الكامل"
-                    className="absolute left-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg border border-slate-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs transition-opacity sm:opacity-0 sm:group-hover:opacity-100"
+                    className="absolute bottom-2.5 left-2.5 inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs transition-opacity sm:opacity-0 sm:group-hover:opacity-100"
                   >
                     <Maximize2 size={12} />
                     <span>تكبير</span>
@@ -984,17 +999,17 @@ export default function LessonPrototype() {
                     onClick={() =>
                       setFlippedVocab((prev) => ({ ...prev, [key]: !prev[key] }))
                     }
-                    className={`rounded-xl border p-3 text-right transition-colors ${
+                    className={`min-h-[56px] rounded-xl border p-3.5 text-right transition-colors ${
                       isFlipped
                         ? "border-emerald-300 bg-emerald-50"
                         : "border-blue-100 bg-white hover:border-emerald-300"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span dir="ltr" className="text-sm font-extrabold text-blue-900">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span dir="ltr" className="min-w-0 break-words text-sm font-extrabold text-blue-900">
                         {item.fr}
                       </span>
-                      <span className="text-[11px] font-bold text-emerald-700">
+                      <span className="shrink-0 text-[11px] font-bold text-emerald-700">
                         {isFlipped ? "إخفاء" : "الشرح"}
                       </span>
                     </div>
@@ -1046,55 +1061,95 @@ export default function LessonPrototype() {
           </div>
         )}
 
-        {content.table && (
-          <div className="overflow-hidden rounded-xl border border-slate-200">
-            {content.table.title && (
-              <div className="border-b border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-extrabold text-slate-800">
-                {content.table.title}
-              </div>
-            )}
-            <div className="overflow-x-auto">
-              <table dir="ltr" className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700">
-                    {content.table.headers.map((header, i) => (
-                      <th
-                        key={i}
-                        className="border-b border-slate-200 px-3 py-2 font-bold"
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {content.table.rows.map((row, i) => {
-                    const isTotalRow = i === content.table!.rows.length - 1;
+        {content.table && (() => {
+          const isWideTable = content.table.headers.length >= 3;
+          return (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              {content.table.title && (
+                <div className="border-b border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-extrabold text-slate-800">
+                  {content.table.title}
+                </div>
+              )}
+
+              {isWideTable && (
+                <div dir="ltr" className="divide-y divide-slate-200 sm:hidden">
+                  {content.table.rows.map((row, rowIdx) => {
+                    const isTotalRow = rowIdx === content.table!.rows.length - 1;
                     return (
-                      <tr
-                        key={i}
-                        className={
-                          isTotalRow
-                            ? "bg-emerald-50/70 font-extrabold text-emerald-950"
-                            : "bg-white text-slate-700"
-                        }
+                      <div
+                        key={rowIdx}
+                        className={`space-y-1.5 p-3 text-xs ${
+                          isTotalRow ? "bg-emerald-50/80 text-emerald-950" : "bg-white text-slate-700"
+                        }`}
                       >
-                        {row.map((cell, j) => (
-                          <td
-                            key={j}
-                            className="border-t border-slate-100 px-3 py-2 tabular-nums"
-                          >
-                            {cell}
-                          </td>
-                        ))}
-                      </tr>
+                        {content.table!.headers.map((header, colIdx) => {
+                          const cellValue = row[colIdx] ?? "";
+                          if (!String(cellValue).trim() && !header) return null;
+                          return (
+                            <div
+                              key={colIdx}
+                              className="flex items-start justify-between gap-3 border-b border-slate-100/80 pb-1 last:border-b-0 last:pb-0"
+                            >
+                              <span className="shrink-0 font-bold text-slate-500">{header}</span>
+                              <span
+                                className={`min-w-0 break-words text-right tabular-nums ${
+                                  isTotalRow ? "font-extrabold text-emerald-950" : "font-semibold text-slate-800"
+                                }`}
+                              >
+                                {cellValue || "—"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              )}
+
+              <div className={`${isWideTable ? "hidden sm:block" : ""} overflow-x-auto`}>
+                <table dir="ltr" className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      {content.table.headers.map((header, i) => (
+                        <th
+                          key={i}
+                          className="border-b border-slate-200 px-3 py-2 font-bold"
+                        >
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {content.table.rows.map((row, i) => {
+                      const isTotalRow = i === content.table!.rows.length - 1;
+                      return (
+                        <tr
+                          key={i}
+                          className={
+                            isTotalRow
+                              ? "bg-emerald-50/70 font-extrabold text-emerald-950"
+                              : "bg-white text-slate-700"
+                          }
+                        >
+                          {row.map((cell, j) => (
+                            <td
+                              key={j}
+                              className="border-t border-slate-100 px-3 py-2 tabular-nums"
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {content.steps && (
           <div className="rounded-xl border border-blue-100 bg-white p-4">
@@ -1157,9 +1212,9 @@ export default function LessonPrototype() {
           const allShown = visibleCount >= totalSteps;
 
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-4">
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <p className="text-xs font-extrabold text-slate-900">
+            <div className="rounded-xl border border-blue-100 bg-white p-3.5 sm:p-4">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 text-xs font-extrabold text-slate-900">
                   {content.calculationMatrix.title}
                 </p>
                 {!allShown && (
@@ -1171,7 +1226,7 @@ export default function LessonPrototype() {
                         [calcKey]: Math.min((prev[calcKey] ?? 1) + 1, totalSteps),
                       }))
                     }
-                    className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700"
+                    className="min-h-[36px] rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 whitespace-nowrap"
                   >
                     اكشف الخطوة التالية
                   </button>
@@ -1181,7 +1236,7 @@ export default function LessonPrototype() {
                 {content.calculationMatrix.steps.slice(0, visibleCount).map((s, i) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs"
                   >
                     <span className="text-slate-700">{s.label}</span>
                     <span dir="ltr" className="font-mono-num font-bold text-slate-900">
@@ -1209,14 +1264,14 @@ export default function LessonPrototype() {
             </p>
             <div className="space-y-2">
               {content.matching.pairs.map((pair, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 text-xs">
+                <div key={i} className="grid grid-cols-1 gap-1.5 text-xs min-[380px]:grid-cols-2 min-[380px]:gap-2">
                   <div
                     dir="ltr"
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-bold text-blue-900"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-bold text-blue-900 break-words"
                   >
                     {pair.left}
                   </div>
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-900">
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-900 break-words">
                     {pair.right}
                   </div>
                 </div>
@@ -1288,7 +1343,7 @@ export default function LessonPrototype() {
                           opt === content.fillBlanks!.correctAnswer ? "success" : "error"
                         );
                       }}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                      className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors ${
                         chosen
                           ? opt === content.fillBlanks!.correctAnswer
                             ? "border-emerald-600 bg-emerald-600 text-white"
@@ -1320,10 +1375,10 @@ export default function LessonPrototype() {
           const revealKey = `${msgId}-reveal`;
           const isRevealed = Boolean(revealedCards[revealKey]);
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-extrabold text-slate-900">
+            <div className="rounded-xl border border-blue-100 bg-white p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-extrabold leading-5 text-slate-900">
                     {content.revealCard.question}
                   </p>
                   {content.revealCard.hintMsg && !isRevealed && (
@@ -1337,7 +1392,7 @@ export default function LessonPrototype() {
                   onClick={() =>
                     setRevealedCards((prev) => ({ ...prev, [revealKey]: !prev[revealKey] }))
                   }
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
                 >
                   {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
                   {isRevealed ? "إخفاء" : "كشف الجواب"}
@@ -1405,7 +1460,7 @@ export default function LessonPrototype() {
                     onClick={() =>
                       setConfidenceVotes((prev) => ({ ...prev, [confKey]: opt.id }))
                     }
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                    className={`min-h-[40px] rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors ${
                       vote === opt.id
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
@@ -1607,7 +1662,7 @@ export default function LessonPrototype() {
   );
 
   return (
-    <div dir="rtl" className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+    <div dir="rtl" className="flex h-[100dvh] flex-col overflow-hidden bg-slate-50 text-slate-900">
       <Navbar />
 
       {!authChecked || !isLessonLoaded ? (
@@ -1661,13 +1716,13 @@ export default function LessonPrototype() {
       ) : (
         <>
       {/* Lesson Status Strip */}
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+      <div className="shrink-0 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Link
               to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
               title="رجوع لدروس الموديل"
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 shrink-0 whitespace-nowrap"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap"
             >
               <ArrowRight size={13} />
               <span className="font-mono-num">{lesson.module}</span>
@@ -1677,22 +1732,23 @@ export default function LessonPrototype() {
             </span>
             <h1
               dir="ltr"
-              className="truncate text-right text-sm font-extrabold text-slate-900 sm:text-base"
+              className="min-w-0 truncate text-right text-xs font-extrabold text-slate-900 sm:text-base"
             >
               {lesson.title}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-600 tabular-nums">
-              <span className="font-extrabold text-blue-600">
-                المرحلة {Math.min(currentNodeIdx + 1, Math.max(lesson.nodes.length, 1))} من{" "}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 tabular-nums sm:gap-2 sm:text-xs">
+              <span className="font-extrabold text-blue-600 whitespace-nowrap">
+                <span className="hidden sm:inline">المرحلة </span>
+                {Math.min(currentNodeIdx + 1, Math.max(lesson.nodes.length, 1))}/
                 {Math.max(lesson.nodes.length, 1)}
               </span>
               <span className="text-slate-300" aria-hidden="true">
                 ·
               </span>
-              <span className="text-emerald-700">{score} نقطة</span>
+              <span className="text-emerald-700 whitespace-nowrap">{score} ن</span>
             </div>
             <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-slate-200 sm:block">
               <div
@@ -1703,7 +1759,7 @@ export default function LessonPrototype() {
             <button
               type="button"
               onClick={() => setIsSidebarOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 lg:hidden whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700 lg:hidden whitespace-nowrap"
             >
               <MessageCircle size={13} />
               <span>الملخصات</span>
@@ -1712,12 +1768,21 @@ export default function LessonPrototype() {
               type="button"
               onClick={handleRestartLesson}
               title="إعادة الدرس من البداية"
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap"
+              aria-label="إعادة الدرس من البداية"
+              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2 py-1.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 sm:px-2.5 whitespace-nowrap"
             >
               <RotateCcw size={13} />
               <span className="hidden sm:inline">إعادة</span>
             </button>
           </div>
+        </div>
+
+        {/* Mobile slim progress indicator */}
+        <div className="h-1 w-full bg-slate-100 sm:hidden">
+          <div
+            className="h-full bg-blue-600 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
         </div>
 
         {authUser && dbTableMissing && (
@@ -1738,13 +1803,13 @@ export default function LessonPrototype() {
           className="flex min-h-0 flex-1 flex-col overflow-hidden border-slate-200 bg-white sm:rounded-2xl sm:border"
         >
           {/* Chat Timeline */}
-          <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/55 p-4 sm:p-6">
+          <div className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain bg-slate-50/55 p-3 sm:space-y-4 sm:p-6">
             {chatHistory.map((msg) => {
               if (msg.sender === "student") {
                 return (
                   <div key={msg.id} className="animate-slide-up flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-emerald-600 px-4 py-2.5 text-white shadow-xs sm:max-w-lg">
-                      <p className="text-sm font-semibold leading-6">{msg.studentText}</p>
+                    <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-emerald-600 px-3.5 py-2.5 text-white shadow-xs sm:max-w-lg sm:px-4">
+                      <p className="break-words text-sm font-semibold leading-6">{msg.studentText}</p>
                     </div>
                   </div>
                 );
@@ -1753,7 +1818,7 @@ export default function LessonPrototype() {
               return (
                 <div key={msg.id} className="animate-slide-up flex justify-start">
                   <div
-                    className={`w-full max-w-2xl rounded-2xl rounded-tr-sm border p-3.5 shadow-xs sm:p-4 ${
+                    className={`w-full max-w-2xl rounded-2xl rounded-tr-sm border p-3 shadow-xs sm:p-4 ${
                       msg.isError
                         ? "border-rose-200 bg-rose-50/90"
                         : "border-blue-200/90 bg-blue-50/85"
@@ -1782,10 +1847,10 @@ export default function LessonPrototype() {
           </div>
 
           {/* Sticky Bottom Action Area */}
-          <div className="border-t border-slate-200 bg-slate-50 p-4">
+          <div className="shrink-0 border-t border-slate-200 bg-slate-50 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
             {isEnded ? (
               <div className="space-y-2.5">
-                <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row">
+                <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4">
                   <div className="flex items-center gap-3">
                     <CheckCircle2 size={24} className="shrink-0 text-emerald-700" />
                     <div>
@@ -1803,7 +1868,7 @@ export default function LessonPrototype() {
                         type="button"
                         disabled={isDownloading}
                         onClick={() => void handleDownloadWorksheet()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                        className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 sm:flex-initial whitespace-nowrap"
                       >
                         <Download size={14} />
                         {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
@@ -1811,7 +1876,7 @@ export default function LessonPrototype() {
                     )}
                     <Link
                       to={moduleCode ? `/module/${moduleCode}` : "/module/M104"}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                      className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 sm:flex-initial whitespace-nowrap"
                     >
                       <ArrowRight size={14} />
                       الدروس
@@ -1819,7 +1884,7 @@ export default function LessonPrototype() {
                     <button
                       type="button"
                       onClick={handleRestartLesson}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                      className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 sm:flex-initial whitespace-nowrap"
                     >
                       <RotateCcw size={14} />
                       إعادة
@@ -1828,7 +1893,7 @@ export default function LessonPrototype() {
                 </div>
 
                 {!ENABLE_LESSON_PDF_DOWNLOAD ? (
-                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/75 px-4 py-3 text-xs sm:flex-row sm:items-center">
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/75 px-3.5 py-3 text-xs sm:flex-row sm:items-center sm:px-4">
                     <div className="space-y-0.5">
                       <p className="font-extrabold text-emerald-950">
                         بغيتي الملخصات غادي تلقاهم فالمجموعة ديال الواتساب
@@ -1841,7 +1906,7 @@ export default function LessonPrototype() {
                       href={whatsappGroupUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
+                      className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white transition-colors hover:bg-emerald-700 sm:w-auto whitespace-nowrap"
                     >
                       <MessageCircle size={14} />
                       <span>انضم لمجموعة الواتساب</span>
@@ -1860,7 +1925,7 @@ export default function LessonPrototype() {
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
                       >
                         <MessageCircle size={13} />
                         تواصل فـ واتساب الآن
@@ -1870,7 +1935,7 @@ export default function LessonPrototype() {
                 )}
               </div>
             ) : showChoices && hasMoreNodeMessages ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs font-extrabold text-blue-800">
                   <span className="relative flex h-2 w-2 shrink-0">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500 opacity-75" />
@@ -1884,7 +1949,7 @@ export default function LessonPrototype() {
                 <button
                   type="button"
                   onClick={() => void handleContinueNodeMessages()}
-                  className="animate-cta-pulse flex w-full items-center justify-between gap-2 rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-right text-sm font-bold text-white transition-colors hover:bg-blue-700 active:scale-[0.99]"
+                  className="animate-cta-pulse flex min-h-[48px] w-full items-center justify-between gap-2 rounded-xl border border-blue-600 bg-blue-600 px-4 py-3 text-right text-sm font-bold text-white transition-colors hover:bg-blue-700 active:scale-[0.99]"
                 >
                   <span>واخا، كمل أستاذ</span>
                   <span className="animate-cta-nudge inline-flex shrink-0">
@@ -1893,7 +1958,7 @@ export default function LessonPrototype() {
                 </button>
               </div>
             ) : showChoices ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs font-extrabold text-blue-800">
                   {!isInputQuiz && (
                     <span className="relative flex h-2 w-2 shrink-0">
@@ -1925,7 +1990,7 @@ export default function LessonPrototype() {
                           key={idx}
                           type="button"
                           onClick={() => void handleStudentReply(choice)}
-                          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-right text-sm font-bold transition-colors active:scale-[0.99] ${
+                          className={`flex min-h-[46px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-right text-sm font-bold transition-colors active:scale-[0.99] sm:px-4 sm:py-3 ${
                             isHighlighted
                               ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
                               : isPrimaryContinue
@@ -1933,7 +1998,7 @@ export default function LessonPrototype() {
                               : "border-blue-300 bg-white text-blue-950 shadow-2xs hover:border-blue-500 hover:bg-blue-50"
                           }`}
                         >
-                          <span>{choice.text}</span>
+                          <span className="min-w-0 break-words">{choice.text}</span>
                           <span className="animate-cta-nudge inline-flex shrink-0">
                             <Send size={15} className="rotate-180 opacity-90" />
                           </span>
@@ -1946,18 +2011,23 @@ export default function LessonPrototype() {
                 {isInputQuiz && (
                   <form
                     onSubmit={(e) => void handleInputQuizSubmit(e)}
-                    className="flex gap-2"
+                    className="flex items-stretch gap-2"
                   >
                     <input
                       type="text"
                       value={inputAnswer}
                       onChange={(e) => setInputAnswer(e.target.value)}
+                      onFocus={() =>
+                        window.setTimeout(() => {
+                          chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+                        }, 250)
+                      }
                       placeholder="اكتب الجواب هنا..."
-                      className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none sm:px-4 sm:text-sm"
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 sm:px-5 whitespace-nowrap"
                     >
                       إرسال
                       <Send size={15} className="rotate-180" />
@@ -1966,7 +2036,7 @@ export default function LessonPrototype() {
                 )}
               </div>
             ) : (
-              <p className="text-center text-xs font-semibold text-slate-400">
+              <p className="py-1 text-center text-xs font-semibold text-slate-400">
                 تابع الشرح أعلاه لظهور خيارات التفاعل...
               </p>
             )}
@@ -1992,7 +2062,7 @@ export default function LessonPrototype() {
       <aside
         dir="rtl"
         aria-label="أدوات الدرس"
-        className={`fixed left-0 top-0 z-[60] flex h-full w-[340px] max-w-[90vw] flex-col border-r border-slate-200 bg-white p-4 shadow-xl transition-transform duration-200 lg:hidden ${
+        className={`fixed left-0 top-0 z-[60] flex h-full w-[340px] max-w-[90vw] flex-col border-r border-slate-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl transition-transform duration-200 lg:hidden ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -2001,7 +2071,7 @@ export default function LessonPrototype() {
           <button
             type="button"
             onClick={() => setIsSidebarOpen(false)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900"
             aria-label="إغلاق أدوات الدرس"
           >
             <X size={18} />
@@ -2017,21 +2087,21 @@ export default function LessonPrototype() {
           aria-modal="true"
           aria-label="عرض الصورة بالحجم الكامل"
           onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-xs sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+            className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 text-white">
-              <p className="truncate text-xs font-bold text-slate-200 sm:text-sm">
+              <p className="min-w-0 truncate text-xs font-bold text-slate-200 sm:text-sm">
                 {lightboxImage.caption || "معاينة الصورة التوضيحية"}
               </p>
               <button
                 type="button"
                 onClick={() => setLightboxImage(null)}
                 aria-label="إغلاق المعاينة"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white sm:h-8 sm:w-8"
               >
                 <X size={16} />
               </button>
@@ -2041,7 +2111,7 @@ export default function LessonPrototype() {
                 src={lightboxImage.url}
                 alt={lightboxImage.caption || "صورة الدرس بالحجم الكامل"}
                 referrerPolicy="no-referrer"
-                className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"
+                className="max-h-[78dvh] w-auto max-w-full rounded-lg object-contain"
               />
             </div>
           </div>

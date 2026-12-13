@@ -167,7 +167,7 @@ export default function StudentAuthPanel({
     <div
       dir="rtl"
       className={`rounded-2xl border border-blue-200 bg-white ${
-        compact ? "p-5" : "p-6 sm:p-7"
+        compact ? "p-4 sm:p-5" : "p-4 sm:p-7"
       }`}
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -182,7 +182,7 @@ export default function StudentAuthPanel({
           </p>
         </div>
 
-        <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-100 p-1">
+        <div className="inline-flex w-full shrink-0 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -190,7 +190,7 @@ export default function StudentAuthPanel({
               setErrorMsg("");
               setInfoMsg("");
             }}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors sm:flex-initial whitespace-nowrap ${
               mode === "signin"
                 ? "bg-blue-600 text-white"
                 : "text-slate-600 hover:text-blue-600"
@@ -206,7 +206,7 @@ export default function StudentAuthPanel({
               setErrorMsg("");
               setInfoMsg("");
             }}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors sm:flex-initial whitespace-nowrap ${
               mode === "signup"
                 ? "bg-emerald-600 text-white"
                 : "text-slate-600 hover:text-emerald-700"
@@ -235,7 +235,7 @@ export default function StudentAuthPanel({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="مثلاً: سلمى العلمي"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-sm"
                 />
               </div>
             </div>
@@ -254,7 +254,7 @@ export default function StudentAuthPanel({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="06XXXXXXXX"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-left text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-left text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-sm"
                 />
               </div>
             </div>
@@ -286,7 +286,7 @@ export default function StudentAuthPanel({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ahmed@gmail.com"
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-left text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-left text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-sm"
             />
           </div>
         </div>
@@ -305,7 +305,7 @@ export default function StudentAuthPanel({
                     setErrorMsg("");
                     setInfoMsg("");
                   }}
-                  className="text-[11px] font-bold text-blue-600 hover:underline"
+                  className="min-h-[28px] text-[11px] font-bold text-blue-600 hover:underline"
                 >
                   نسيتي كلمة المرور؟
                 </button>
@@ -321,7 +321,7 @@ export default function StudentAuthPanel({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-11 text-left text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-11 text-left text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-sm"
               />
               <button
                 type="button"

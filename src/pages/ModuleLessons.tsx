@@ -134,10 +134,10 @@ export default function ModuleLessons() {
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-3.5 py-6 sm:px-6 sm:py-10">
         {/* Clean Breadcrumb */}
-        <div className="mb-6 flex items-center text-xs font-semibold text-slate-500">
-          <nav aria-label="مسار التنقل" className="flex items-center gap-2">
+        <div className="mb-5 flex items-center text-xs font-semibold text-slate-500 sm:mb-6">
+          <nav aria-label="مسار التنقل" className="flex flex-wrap items-center gap-2">
             <Link to="/" className="font-bold text-blue-600 hover:underline">
               الرئيسية
             </Link>
@@ -152,7 +152,7 @@ export default function ModuleLessons() {
 
         {/* Clean Module Header */}
         <div
-          className={`mb-8 rounded-2xl p-6 ${
+          className={`mb-6 rounded-2xl p-4 sm:mb-8 sm:p-6 ${
             isModuleUnlocked
               ? "border-2 border-emerald-400 bg-gradient-to-br from-emerald-200/85 via-emerald-100 to-emerald-50"
               : module?.isExtraTrack ||
@@ -212,7 +212,7 @@ export default function ModuleLessons() {
 
           <h1
             dir={module ? "ltr" : "rtl"}
-            className={`mt-2 text-2xl font-black sm:text-3xl ${
+            className={`mt-2 break-words text-xl font-black sm:text-3xl ${
               module ? "text-right" : ""
             } ${
               isModuleUnlocked
@@ -247,12 +247,12 @@ export default function ModuleLessons() {
 
         {/* Error State */}
         {error && (
-          <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
             <span>{error}</span>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs text-white hover:bg-red-700"
+              className="min-h-[40px] rounded-lg bg-red-600 px-3.5 py-1.5 text-xs text-white hover:bg-red-700 whitespace-nowrap"
             >
               إعادة المحاولة
             </button>
@@ -270,7 +270,7 @@ export default function ModuleLessons() {
             ))}
           </div>
         ) : lessons.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-10 text-center">
+          <div className="rounded-2xl border border-dashed border-blue-200 bg-white p-6 text-center sm:p-10">
             <BookOpen className="mx-auto mb-3 text-blue-400" size={34} />
             <h2 className="text-base font-extrabold text-slate-800">
               مازال ما كايناش دروس فهاد الموديل حالياً
@@ -278,13 +278,13 @@ export default function ModuleLessons() {
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Link
                 to="/module/M104"
-                className="rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
               >
                 دروس المحاسبة العامة (M104)
               </Link>
               <Link
                 to="/modules"
-                className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
               >
                 رجوع للموديلات
               </Link>
@@ -403,7 +403,7 @@ export default function ModuleLessons() {
                       {lessonMeta}
                     </div>
                     <div
-                      className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:py-2 ${
+                      className={`flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                         isLocked
                           ? "bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
                           : status.completed

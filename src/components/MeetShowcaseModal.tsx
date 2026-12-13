@@ -131,14 +131,14 @@ export default function MeetShowcaseModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق النافذة"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
           >
             <X size={17} />
           </button>
         </div>
 
         {/* Main Meeting Stage Body */}
-        <div className="relative flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="relative flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Marketing Hook Header */}
           <div className="text-center">
             <h2
@@ -161,7 +161,7 @@ export default function MeetShowcaseModal({
 
           {/* Video-Call Participant Tiles Visual (Abstracted, No Names/Times) */}
           <div className="mt-5 rounded-xl border border-blue-500/25 bg-gradient-to-br from-[#0A1430] via-[#081024] to-[#12101D] p-3.5 sm:p-4">
-            <div className="mb-3 flex items-center justify-between text-[11px] font-bold text-slate-300">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-300">
               <span className="flex items-center gap-1.5 text-blue-300">
                 <Users size={14} />
                 <span>غرفة المجموعة المصغّرة</span>
@@ -169,7 +169,7 @@ export default function MeetShowcaseModal({
               <span className="text-amber-300">تفاعل مباشر بالصوت والصورة</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3 sm:grid-cols-6">
               {GROUP_SEATS.map((seat) => (
                 <div
                   key={seat.id}
@@ -287,7 +287,7 @@ export default function MeetShowcaseModal({
             href={whatsappJoinUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-5 py-2 text-xs font-black text-slate-950 shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-[0.98] whitespace-nowrap sm:text-sm"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-3.5 py-2 text-xs font-black text-slate-950 shadow-sm transition-transform duration-150 hover:brightness-105 active:scale-[0.98] whitespace-nowrap sm:w-auto sm:px-5 sm:text-sm"
           >
             <MessageCircle size={16} />
             <span>سجّل اهتمامك وانضم عبر واتساب</span>

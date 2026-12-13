@@ -116,7 +116,7 @@ export default function PaidLessonModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق النافذة"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X size={18} />
           </button>
@@ -126,7 +126,7 @@ export default function PaidLessonModal({
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
             <span className="font-mono-num text-blue-600">{targetModule}</span>
             <span aria-hidden="true">·</span>
-            <span dir="ltr" className="truncate font-semibold text-slate-700">
+            <span dir="ltr" className="min-w-0 break-words font-semibold text-slate-700">
               {lesson.title}
             </span>
           </div>

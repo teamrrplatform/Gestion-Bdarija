@@ -105,7 +105,7 @@ export default function SubscribeInviteCard({
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-right shadow-sm sm:p-7"
+      className="mx-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 text-right shadow-sm sm:p-7"
     >
       <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-800">
         {isSuspended ? <ShieldAlert size={13} /> : <Lock size={13} />}
@@ -119,7 +119,7 @@ export default function SubscribeInviteCard({
           )}
           {moduleCode && lessonTitle && <span aria-hidden="true">·</span>}
           {lessonTitle && (
-            <span dir="ltr" className="truncate font-semibold text-slate-700">
+            <span dir="ltr" className="min-w-0 break-words font-semibold text-slate-700">
               {lessonTitle}
             </span>
           )}

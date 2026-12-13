@@ -218,7 +218,7 @@ export default function Modules() {
         key={module.code}
         type="button"
         onClick={() => navigate(`/module/${module.code}`)}
-        className={`group flex items-center gap-3.5 rounded-xl p-3.5 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 ${cardSurface}`}
+        className={`group flex min-h-[68px] items-center gap-3 rounded-xl p-3.5 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3.5 ${cardSurface}`}
       >
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${iconSurface}`}
@@ -279,11 +279,11 @@ export default function Modules() {
 
           <h2
             dir="ltr"
-            className={`mt-0.5 truncate text-right text-sm font-extrabold transition-colors ${titleColor}`}
+            className={`mt-0.5 line-clamp-2 text-right text-sm font-extrabold leading-snug transition-colors sm:truncate ${titleColor}`}
           >
             {module.name}
           </h2>
-          <p className={`truncate text-xs font-semibold ${subtitleColor}`}>{module.name_ar}</p>
+          <p className={`mt-0.5 line-clamp-2 text-xs font-semibold sm:truncate ${subtitleColor}`}>{module.name_ar}</p>
         </div>
 
         <ArrowLeft
@@ -298,10 +298,10 @@ export default function Modules() {
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 sm:py-9">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 py-6 sm:px-6 sm:py-9">
         {/* Clean Breadcrumb */}
         <div className="mb-4 flex items-center text-xs font-semibold text-slate-500">
-          <nav aria-label="مسار التنقل" className="flex items-center gap-2">
+          <nav aria-label="مسار التنقل" className="flex flex-wrap items-center gap-2">
             <Link to="/" className="font-bold text-blue-600 hover:underline">
               الرئيسية
             </Link>
@@ -313,7 +313,7 @@ export default function Modules() {
         {/* Clean Header */}
         <div className="mb-6 flex flex-col justify-between gap-2 border-b border-slate-200 pb-4 sm:flex-row sm:items-end">
           <div>
-            <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">
+            <h1 className="text-xl font-black text-slate-900 sm:text-3xl">
               الموديلات والمسارات ({modules.length})
             </h1>
             <p className="mt-1 text-sm text-slate-600">

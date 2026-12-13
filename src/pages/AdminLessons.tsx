@@ -854,7 +854,7 @@ export default function AdminLessons() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white whitespace-nowrap">
                 <BookOpen size={14} />
                 إدارة الدروس
@@ -1021,7 +1021,7 @@ export default function AdminLessons() {
                   ))}
                 </select>
 
-                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
                   {(
                     [
                       { id: "all", label: "الكل" },
@@ -1044,7 +1044,7 @@ export default function AdminLessons() {
                   ))}
                 </div>
 
-                <div className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white p-1">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-blue-200 bg-white p-1">
                   {(
                     [
                       { id: "all", label: "كل الصلاحيات" },
@@ -1078,7 +1078,7 @@ export default function AdminLessons() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="بحث بعنوان الدرس..."
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-9 pl-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none sm:w-64"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-9 pl-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none sm:w-64 sm:text-xs"
                 />
               </div>
             </div>
@@ -1159,7 +1159,7 @@ export default function AdminLessons() {
                     return (
                       <div
                         key={lesson.id}
-                        className="flex flex-col justify-between gap-4 p-5 transition-colors hover:bg-slate-50/70 lg:flex-row lg:items-center"
+                        className="flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-slate-50/70 sm:p-5 lg:flex-row lg:items-center"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
@@ -1196,12 +1196,12 @@ export default function AdminLessons() {
 
                           <h2
                             dir="ltr"
-                            className="mt-1.5 truncate text-right text-base font-extrabold text-slate-900"
+                            className="mt-1.5 line-clamp-2 text-right text-base font-extrabold text-slate-900 sm:truncate"
                           >
                             {lesson.title}
                           </h2>
                           {lesson.content?.subtitle_darija && (
-                            <p className="mt-0.5 truncate text-xs text-slate-600">
+                            <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 sm:truncate">
                               {lesson.content.subtitle_darija}
                             </p>
                           )}
@@ -1321,7 +1321,7 @@ export default function AdminLessons() {
         {viewMode === "editor" && (
           <form onSubmit={(e) => void handleSaveLesson(e)} className="space-y-6">
             {/* Basic Info Card */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
               <h2 className="mb-4 text-base font-extrabold text-slate-900">
                 {editingLessonId ? "تعديل معلومات الدرس" : "معلومات الدرس الجديد"}
               </h2>
@@ -1404,7 +1404,7 @@ export default function AdminLessons() {
                   <span className="text-xs font-bold text-slate-700">
                     نوع الدرس:
                   </span>
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                  <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1441,9 +1441,9 @@ export default function AdminLessons() {
             </section>
 
             {/* Editor Mode Switcher */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
                   <button
                     type="button"
                     onClick={() => handleSwitchEditorTab("visual")}

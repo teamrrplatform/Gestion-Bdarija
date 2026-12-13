@@ -100,6 +100,20 @@ export default function Navbar() {
 
   const closeMenu = () => setMenuOpen(false);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [menuOpen]);
+
   const isHome = location.pathname === "/";
   const isModules =
     location.pathname === "/modules" || location.pathname.startsWith("/module");
@@ -109,23 +123,23 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 h-14 border-b border-slate-200 bg-white/95 backdrop-blur-md md:h-16">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6">
+        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:gap-8 sm:px-6">
           {/* Zone 1: Brand Wordmark */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="فتح القائمة"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-blue-200 bg-blue-50/80 text-blue-600 transition-colors hover:bg-blue-100 md:hidden"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50/80 text-blue-600 transition-colors hover:bg-blue-100 md:hidden"
             >
               <Menu size={20} />
             </button>
 
             <Link
               to="/"
-              className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 sm:gap-2.5 sm:text-lg"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-sm font-black text-white shadow-xs">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-xs font-black text-white shadow-xs sm:h-9 sm:w-9 sm:text-sm">
                 GB
               </span>
               <span dir="ltr">
@@ -191,7 +205,7 @@ export default function Navbar() {
             {isSubscribed ? (
               <Link
                 to="/dashboard"
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-4 sm:text-sm"
               >
                 <UserCheck size={15} />
                 حسابي
@@ -200,7 +214,7 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setSubscribeModalOpen(true)}
-                className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-5 sm:text-sm"
               >
                 انضمام
               </button>
@@ -221,15 +235,15 @@ export default function Navbar() {
       <aside
         dir="rtl"
         aria-label="القائمة الجانبية"
-        className={`fixed right-0 top-0 z-[60] flex h-full w-[290px] max-w-[85vw] flex-col border-l border-slate-200 bg-white p-6 shadow-xl transition-transform duration-200 md:hidden ${
+        className={`fixed right-0 top-0 z-[60] flex h-full w-[290px] max-w-[85vw] flex-col overflow-y-auto border-l border-slate-200 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl transition-transform duration-200 md:hidden sm:p-6 ${
           menuOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
           <Link
             to="/"
             onClick={closeMenu}
-            className="flex items-center gap-2.5 text-lg font-extrabold text-slate-900"
+            className="flex items-center gap-2.5 text-base font-extrabold text-slate-900 sm:text-lg"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 font-mono-num text-xs font-black text-white">
               GB
@@ -242,14 +256,14 @@ export default function Navbar() {
           <button
             type="button"
             onClick={closeMenu}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
+            className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
             aria-label="إغلاق القائمة"
           >
             <X size={20} />
           </button>
         </div>
 
-        <nav className="space-y-1.5">
+        <nav className="flex-1 space-y-1.5 overflow-y-auto">
           <Link
             to="/"
             onClick={closeMenu}

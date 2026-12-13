@@ -429,13 +429,13 @@ export default function Dashboard() {
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 py-6 sm:px-6 sm:py-10">
         {/* Page Header & Breadcrumb */}
         <div className="mb-8 flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
-          <div>
+          <div className="min-w-0">
             <nav
               aria-label="مسار التنقل"
-              className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-500"
+              className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500"
             >
               <Link to="/" className="font-bold text-blue-600 hover:underline">
                 الرئيسية
@@ -446,7 +446,7 @@ export default function Dashboard() {
             <h1 className="text-balance text-2xl font-black text-slate-900 sm:text-3xl">
               تقدمي ونقاطي
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 break-words text-sm text-slate-600">
               {authUser
                 ? `مرحبا ${
                     userProfile?.full_name ||
@@ -482,7 +482,7 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               to="/modules"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap shrink-0"
             >
               الموديلات
               <ArrowLeft size={14} />
@@ -492,7 +492,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 whitespace-nowrap shrink-0"
               >
                 <LogOut size={14} />
                 خروج
@@ -504,26 +504,26 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 whitespace-nowrap shrink-0"
                 >
                   <RotateCcw size={14} />
                   مسح التقدم
                 </button>
               ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5">
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5">
                   <span className="text-xs font-bold text-red-800">متأكد؟</span>
                   <button
                     type="button"
                     disabled={resetting}
                     onClick={() => void handleResetAllProgress()}
-                    className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap shrink-0"
+                    className="min-h-[36px] rounded-md bg-red-600 px-3 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
                     {resetting ? "جاري المسح..." : "نعم"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="rounded-md bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                    className="min-h-[36px] rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
                   >
                     إلغاء
                   </button>
@@ -602,7 +602,7 @@ export default function Dashboard() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-11 text-left text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-11 text-left text-base text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none sm:text-sm"
                 />
                 <button
                   type="button"
@@ -670,14 +670,14 @@ export default function Dashboard() {
           className="mb-10 rounded-2xl border border-slate-200 bg-white"
         >
           <div className="grid grid-cols-2 divide-y divide-slate-200 lg:grid-cols-4 lg:divide-x lg:divide-x-reverse lg:divide-y-0">
-            <div className="p-5 sm:p-6">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <div className="p-3.5 sm:p-6">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
                 <span>الإنجاز</span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                   <BookOpen size={16} />
                 </span>
               </div>
-              <p className="mt-2 font-mono-num text-3xl font-black text-emerald-700 tabular-nums">
+              <p className="mt-2 font-mono-num text-2xl font-black text-emerald-700 tabular-nums sm:text-3xl">
                 {summary.completionRate}%
               </p>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -688,38 +688,38 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="border-r border-slate-200 p-5 sm:p-6 lg:border-r-0">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <div className="border-r border-slate-200 p-3.5 sm:p-6 lg:border-r-0">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
                 <span>النقاط</span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
                   <Trophy size={16} />
                 </span>
               </div>
-              <p className="mt-2 font-mono-num text-3xl font-black text-blue-600 tabular-nums">
+              <p className="mt-2 font-mono-num text-2xl font-black text-blue-600 tabular-nums sm:text-3xl">
                 {summary.totalScore}
               </p>
             </div>
 
-            <div className="p-5 sm:p-6">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <div className="p-3.5 sm:p-6">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
                 <span>قيد المتابعة</span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
                   <Clock size={16} />
                 </span>
               </div>
-              <p className="mt-2 font-mono-num text-3xl font-black text-amber-700 tabular-nums">
+              <p className="mt-2 font-mono-num text-2xl font-black text-amber-700 tabular-nums sm:text-3xl">
                 {summary.inProgressLessons.length}
               </p>
             </div>
 
-            <div className="border-r border-slate-200 p-5 sm:p-6 lg:border-r-0">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <div className="border-r border-slate-200 p-3.5 sm:p-6 lg:border-r-0">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
                 <span>الملاحظات</span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
                   <CheckCircle2 size={16} />
                 </span>
               </div>
-              <p className="mt-2 font-mono-num text-3xl font-black text-slate-900 tabular-nums">
+              <p className="mt-2 font-mono-num text-2xl font-black text-slate-900 tabular-nums sm:text-3xl">
                 {summary.totalPinned}
               </p>
             </div>
@@ -791,9 +791,9 @@ export default function Dashboard() {
           summary.nextLesson && (
             <section
               aria-label="بداية المسار"
-              className="mb-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/50 p-6 sm:flex-row sm:items-center"
+              className="mb-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 sm:flex-row sm:items-center sm:p-6"
             >
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-extrabold text-blue-600">
                   {!hasAnySavedProgress ? "منين تبدا دابا؟" : "نقطة البداية المقترحة"}
                 </p>
@@ -857,7 +857,7 @@ export default function Dashboard() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث بالرمز أو الاسم..."
                 aria-label="ابحث في الموديلات"
-                className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:w-64"
+                className="h-11 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none sm:h-10 sm:w-64 sm:text-sm"
               />
             </div>
           </div>
@@ -867,7 +867,7 @@ export default function Dashboard() {
             <div
               role="tablist"
               aria-label="تصفية الموديلات"
-              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1"
+              className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1"
             >
               {statusTabs.map((tab) => {
                 const active = statusFilter === tab.id;
@@ -878,7 +878,7 @@ export default function Dashboard() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setStatusFilter(tab.id)}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? "bg-blue-600 text-white"
                         : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"
@@ -987,7 +987,7 @@ export default function Dashboard() {
                     key={module.code}
                     type="button"
                     onClick={() => navigate(`/module/${module.code}`)}
-                    className={`group flex flex-col justify-between rounded-2xl p-5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 ${cardSurface}`}
+                    className={`group flex flex-col justify-between rounded-2xl p-4 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 sm:p-5 ${cardSurface}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -1023,7 +1023,7 @@ export default function Dashboard() {
 
                         <h3
                           dir="ltr"
-                          className={`mt-1.5 truncate text-right text-base font-extrabold transition-colors ${titleColor}`}
+                          className={`mt-1.5 line-clamp-2 text-right text-base font-extrabold leading-snug transition-colors sm:truncate ${titleColor}`}
                         >
                           {module.name}
                         </h3>

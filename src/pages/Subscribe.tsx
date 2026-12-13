@@ -91,10 +91,10 @@ export default function Subscribe() {
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-3.5 py-7 sm:px-6 sm:py-12">
         {/* Clean Single Contact Card */}
-        <section className="rounded-2xl border border-emerald-200 bg-white p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <section className="rounded-2xl border border-emerald-200 bg-white p-4 sm:p-8">
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center lg:gap-6">
             <div className="max-w-xl space-y-2">
               <h1 className="text-balance text-2xl font-black text-slate-900 sm:text-3xl">
                 بغيتي نعاونوك فالمراجعة؟ تواصل معانا
@@ -119,9 +119,9 @@ export default function Subscribe() {
 
           {isPaidActive && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-950">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
-                <span>
+                <span className="min-w-0 break-words">
                   الموديلات المفتوحة:{" "}
                   <span dir="ltr" className="font-mono-num text-emerald-800">
                     {activeModulesLabel}
@@ -130,7 +130,7 @@ export default function Subscribe() {
               </div>
               <Link
                 to="/modules"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 whitespace-nowrap"
               >
                 دخول للموديلات
                 <ArrowLeft size={14} />
@@ -139,20 +139,20 @@ export default function Subscribe() {
           )}
 
           {authUser ? (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs font-bold text-emerald-950">
-              <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
-              <span>
+            <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs font-bold text-emerald-950">
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />
+              <span className="min-w-0 break-words">
                 حسابك مسجل:{" "}
-                <span dir="ltr" className="font-mono-num text-blue-700">
+                <span dir="ltr" className="font-mono-num break-all text-blue-700">
                   {authUser.email}
                 </span>
               </span>
             </div>
           ) : (
-            <div className="mt-4 flex justify-end">
+            <div className="mt-4 flex justify-stretch sm:justify-end">
               <Link
                 to="/login"
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 whitespace-nowrap"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 sm:w-auto whitespace-nowrap"
               >
                 <LogIn size={15} className="text-blue-600" />
                 <span>ديجا عندك حساب؟ سجل الدخول</span>
@@ -184,7 +184,7 @@ export default function Subscribe() {
         <section
           id="faq"
           aria-label="الأسئلة الشائعة"
-          className="mt-6 rounded-2xl border border-slate-200 bg-white p-6"
+          className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"
         >
           <div className="mb-4 flex items-center gap-2">
             <HelpCircle size={18} className="text-blue-600" />
@@ -200,7 +200,7 @@ export default function Subscribe() {
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="flex min-h-[42px] w-full items-center justify-between gap-3 text-right text-sm font-extrabold text-slate-900 transition-colors hover:text-blue-600"
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 text-right text-sm font-extrabold text-slate-900 transition-colors hover:text-blue-600"
                   >
                     <span>{item.q}</span>
                     <ChevronDown

@@ -216,7 +216,7 @@ export default function Home() {
             className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-72 max-w-4xl bg-gradient-to-b from-blue-200/30 via-emerald-100/20 to-transparent blur-3xl"
           />
 
-          <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-center px-4 py-10 text-center sm:px-6 sm:py-14">
+          <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-center px-3.5 py-8 text-center sm:px-6 sm:py-14">
             <h1
               dir="ltr"
               className="animate-hero-in mx-auto max-w-4xl text-balance text-3xl font-black leading-[1.15] tracking-tight text-slate-950 sm:text-5xl"
@@ -233,11 +233,11 @@ export default function Home() {
 
             <div
               style={{ animationDelay: "150ms" }}
-              className="animate-hero-in mx-auto mt-6 grid w-full max-w-md grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
+              className="animate-hero-in mx-auto mt-6 grid w-full max-w-md grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
             >
               <Link
                 to="/modules"
-                className="group col-span-2 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
+                className="group inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
               >
                 <span>ابدأ دابا</span>
                 <ArrowLeft
@@ -267,7 +267,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setIsContentModalOpen(true)}
-                className="col-span-2 inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap sm:px-5 sm:text-sm"
               >
                 <BookOpen size={16} className="shrink-0 text-emerald-600" />
                 <span>محتوى المنصة</span>
@@ -325,9 +325,9 @@ export default function Home() {
                       </div>
 
                       <div
-                        className={`flex-1 rounded-2xl border p-4 shadow-2xs ${step.cardStyle}`}
+                        className={`min-w-0 flex-1 rounded-2xl border p-3.5 shadow-2xs sm:p-4 ${step.cardStyle}`}
                       >
-                        <div className="flex items-center gap-2 text-[11px] font-extrabold">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-extrabold">
                           <span className={`font-mono-num tabular-nums ${step.kickerStyle}`}>
                             {step.num}
                           </span>
@@ -354,7 +354,7 @@ export default function Home() {
                         {step.actionLabel && step.actionType === "modules" && (
                           <Link
                             to="/modules"
-                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-blue-700 hover:underline"
+                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-blue-700 hover:underline"
                           >
                             <span>{step.actionLabel}</span>
                             <ArrowLeft size={14} />
@@ -364,7 +364,7 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={() => setIsCohortsModalOpen(true)}
-                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-emerald-700 hover:underline"
+                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-emerald-700 hover:underline"
                           >
                             <span>{step.actionLabel}</span>
                             <ArrowLeft size={14} />
@@ -374,7 +374,7 @@ export default function Home() {
                           <button
                             type="button"
                             onClick={() => setIsMeetModalOpen(true)}
-                            className="mt-2.5 inline-flex min-h-[36px] items-center gap-1.5 text-xs font-extrabold text-amber-700 hover:underline"
+                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-amber-700 hover:underline"
                           >
                             <span>{step.actionLabel}</span>
                             <ArrowLeft size={14} />

@@ -91,7 +91,7 @@ export default function SubscribeAuthModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق النافذة"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <X size={18} />
           </button>
@@ -100,9 +100,9 @@ export default function SubscribeAuthModal({
         {authUser && (
           <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs font-bold text-emerald-950">
             <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
-            <span>
+            <span className="min-w-0 break-words">
               مسجل حالياً:{" "}
-              <span dir="ltr" className="font-mono-num text-blue-700">
+              <span dir="ltr" className="font-mono-num break-all text-blue-700">
                 {authUser.email}
               </span>
             </span>
@@ -136,7 +136,7 @@ export default function SubscribeAuthModal({
           <Link
             to="/modules"
             onClick={onClose}
-            className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+            className="inline-flex min-h-[40px] items-center gap-1 text-blue-600 hover:underline"
           >
             <span>تصفح الدروس</span>
             <ArrowLeft size={13} />
@@ -144,7 +144,7 @@ export default function SubscribeAuthModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-500 hover:text-slate-800"
+            className="min-h-[40px] px-2 text-slate-500 hover:text-slate-800"
           >
             إغلاق
           </button>

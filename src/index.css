@@ -24,6 +24,7 @@ html {
 
 body {
   margin: 0;
+  overflow-x: clip;
   font-family: 'Cairo', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   background-color: #f8fafc;

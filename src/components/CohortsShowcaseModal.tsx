@@ -90,14 +90,14 @@ export default function CohortsShowcaseModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق النافذة"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition-colors hover:border-amber-400/50 hover:text-white"
           >
             <X size={17} />
           </button>
         </div>
 
         {/* Scrollable Modal Body */}
-        <div className="relative flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="relative flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="text-center">
             <h2
               id="cohorts-modal-title"
@@ -169,7 +169,7 @@ export default function CohortsShowcaseModal({
                     <CheckCircle2 size={15} className="shrink-0 text-amber-300" />
                     <span>موديلات الفرنسية والإنجليزية فـ المنصة</span>
                   </li>
-                  <li className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-white">
+                  <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-2.5 py-1.5 text-white">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 size={15} className="shrink-0 text-amber-300" />
                       <span>+ حصة لغات كل أسبوع</span>
@@ -187,7 +187,7 @@ export default function CohortsShowcaseModal({
                 href={paidCohortWhatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-4 py-2 text-xs font-black text-slate-950 transition-transform duration-150 hover:brightness-105 active:scale-[0.99] whitespace-nowrap"
+                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-amber-400 to-amber-300 px-4 py-2 text-xs font-black text-slate-950 transition-transform duration-150 hover:brightness-105 active:scale-[0.99] whitespace-nowrap"
               >
                 <MessageCircle size={15} />
                 <span>اشترك بـ 35 درهم</span>

@@ -1265,7 +1265,7 @@ export default function AdminInstagramStudio() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-blue-200 bg-white p-1">
                   <Link
                     to="/admin/lessons"
                     className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-blue-50 hover:text-blue-600 whitespace-nowrap"
