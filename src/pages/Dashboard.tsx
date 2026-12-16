@@ -1027,9 +1027,6 @@ export default function Dashboard() {
                         >
                           {module.name}
                         </h3>
-                        <p className="mt-0.5 text-sm font-bold text-slate-700">
-                          {module.name_ar}
-                        </p>
                       </div>
 
                       <div

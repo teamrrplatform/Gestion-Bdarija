@@ -11,6 +11,8 @@ import {
 import {
   buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
+  getModulePriceDetails,
+  getPriceDisplayDetails,
   type AccessDecisionReason,
   type PlatformAccessSettings,
 } from "../lib/accessControl";
@@ -49,6 +51,10 @@ export default function SubscribeInviteCard({
     lessonTitle,
   });
 
+  const modulePriceDetails = getModulePriceDetails(moduleCode, settings);
+  const displayPriceDetails =
+    modulePriceDetails || getPriceDisplayDetails(settings.subscription_price_label);
+
   if (variant === "banner") {
     return (
       <section
@@ -57,13 +63,36 @@ export default function SubscribeInviteCard({
         className="rounded-2xl border border-emerald-200 bg-emerald-50/55 p-5 sm:p-6"
       >
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <h2 className="text-base font-black text-slate-900 sm:text-lg">
               محتاج مساعدة فالمراجعة أو باغي تفتح باقي الدروس؟
             </h2>
             <p className="text-xs text-slate-600 sm:text-sm">
               تواصل معانا عبر واتساب، وغادي نرشدوك للخطوات المناسبة لمتابعة جميع دروس الوحدة.
             </p>
+            {displayPriceDetails && (
+              <div className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-emerald-200 bg-white/85 px-3 py-1.5 text-xs">
+                <span className="font-bold text-slate-700">
+                  {modulePriceDetails ? "ثمن الموديل:" : "الثمن:"}
+                </span>
+                <span className="font-mono-num font-black text-emerald-700">
+                  {displayPriceDetails.currentLabel}
+                </span>
+                {displayPriceDetails.originalLabel && (
+                  <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                    {displayPriceDetails.originalLabel}
+                  </span>
+                )}
+                {!displayPriceDetails.isFree && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300">·</span>
+                    <span className="font-extrabold text-emerald-800">
+                      أداء مرة واحدة
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <a
@@ -134,6 +163,30 @@ export default function SubscribeInviteCard({
 
       {!isSuspended && (
         <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs font-semibold text-slate-700">
+          {displayPriceDetails && (
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/75 px-3 py-2 text-xs">
+              <div className="font-black text-slate-900">
+                {modulePriceDetails && moduleCode
+                  ? `ثمن موديل ${moduleCode}`
+                  : "ثمن الاشتراك"}
+                {!displayPriceDetails.isFree && (
+                  <span className="block text-[11px] font-bold text-emerald-700">
+                    أداء مرة واحدة
+                  </span>
+                )}
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono-num text-sm font-black text-emerald-800">
+                  {displayPriceDetails.currentLabel}
+                </span>
+                {displayPriceDetails.originalLabel && (
+                  <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                    {displayPriceDetails.originalLabel}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2.5">
             <Sparkles size={15} className="shrink-0 text-blue-600" />
             <span>شرح تفاعلي بالدارجة خطوة بخطوة مع تمارين مصححة</span>

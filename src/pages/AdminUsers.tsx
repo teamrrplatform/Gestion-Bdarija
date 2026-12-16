@@ -22,6 +22,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Tag,
   Unlock,
   Users,
   X,
@@ -32,8 +33,10 @@ import { MODULES_CATALOG } from "../data/curriculum";
 import {
   ADMIN_SQL_SETUP_SCRIPT,
   DEFAULT_PLATFORM_SETTINGS,
+  getPriceDisplayDetails,
   isPaidSubscriptionActive,
   normalizeModuleCodeList,
+  normalizeModulePricesMap,
   normalizeWhatsAppDigits,
   type PlatformAccessSettings,
   type StudentProfileRecord,
@@ -98,6 +101,9 @@ export default function AdminUsers() {
 
   const [showSqlModal, setShowSqlModal] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
+  const [modulePricesColumnMissing, setModulePricesColumnMissing] = useState(false);
+  const [copiedPricesSql, setCopiedPricesSql] = useState(false);
+  const [bulkPriceInput, setBulkPriceInput] = useState("");
 
   const [filter, setFilter] = useState<UserFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -134,6 +140,7 @@ export default function AdminUsers() {
       ]);
       setCurrentProfile(meRes.profile);
       setSettings(settingsRes.settings);
+      setModulePricesColumnMissing(Boolean(settingsRes.modulePricesColumnMissing));
 
       let isTableMissing = Boolean(meRes.tableMissing || settingsRes.tableMissing);
       let denied = Boolean(meRes.permissionDenied);
@@ -237,6 +244,19 @@ export default function AdminUsers() {
       await navigator.clipboard.writeText(ADMIN_SQL_SETUP_SCRIPT);
       setCopiedSql(true);
       setTimeout(() => setCopiedSql(false), 2500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const MODULE_PRICES_SQL_SNIPPET =
+    "alter table public.platform_settings add column if not exists module_prices jsonb not null default '{}'::jsonb;";
+
+  const handleCopyPricesSql = async () => {
+    try {
+      await navigator.clipboard.writeText(MODULE_PRICES_SQL_SNIPPET);
+      setCopiedPricesSql(true);
+      setTimeout(() => setCopiedPricesSql(false), 2500);
     } catch {
       // Ignore clipboard permission errors
     }
@@ -440,9 +460,11 @@ export default function AdminUsers() {
       ...settings,
       whatsapp_number: normalizedWa,
       whatsapp_display: settings.whatsapp_display.trim() || "0647400201",
+      module_prices: normalizeModulePricesMap(settings.module_prices),
     };
 
-    const { error } = await updatePlatformAccessSettings(payload);
+    const { error, modulePricesColumnMissing: colMissing } =
+      await updatePlatformAccessSettings(payload);
     setSavingSettings(false);
 
     if (error) {
@@ -454,9 +476,19 @@ export default function AdminUsers() {
     }
 
     setSettings(payload);
+    if (colMissing) {
+      setModulePricesColumnMissing(true);
+      setStatusMessage({
+        type: "error",
+        text: "تم حفظ الإعدادات العامة، لكن عمود أثمنة الموديلات (module_prices) مازال ما تزادش في قاعدة البيانات. شغّل سطر SQL الظاهر فالأعلى ثم أعد الحفظ.",
+      });
+      return;
+    }
+
+    setModulePricesColumnMissing(false);
     setStatusMessage({
       type: "success",
-      text: "تم حفظ قواعد الوصول وإعدادات الاشتراك بنجاح.",
+      text: "تم حفظ إعدادات المنصة وأثمنة الموديلات بنجاح.",
     });
   };
 
@@ -826,7 +858,7 @@ export default function AdminUsers() {
             }`}
           >
             <Settings size={14} />
-            قواعد الوصول وإعدادات الواتساب
+            الإعدادات وأثمنة الموديلات
           </button>
         </div>
 
@@ -1200,7 +1232,7 @@ export default function AdminUsers() {
           </section>
         )}
 
-        {/* TAB 2: ACCESS RULES & WHATSAPP INVITE SETTINGS */}
+        {/* TAB 2: ACCESS RULES & MODULE PRICING SETTINGS */}
         {activeTab === "settings" && (
           <form
             onSubmit={(e) => void handleSaveSettings(e)}
@@ -1208,12 +1240,41 @@ export default function AdminUsers() {
           >
             <div>
               <h2 className="text-base font-black text-slate-900">
-                نظام تحديد الصلاحيات ومن يشاهد الدروس
+                نظام تحديد الصلاحيات وأثمنة الموديلات
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                هاد الإعدادات كتتحكم مباشرة فـ قفل الدروس المدفوعة، شروط الدخول، ومعلومات الاشتراك عبر واتساب.
+                هاد الإعدادات كتتحكم فـ قفل الدروس المدفوعة، شروط الدخول، وثمن كل موديل معروض للطلبة.
               </p>
             </div>
+
+            {modulePricesColumnMissing && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-amber-900">
+                      مطلوب خطوة وحدة فـ Supabase لحفظ أثمنة كل موديل
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-amber-800">
+                      انسخ هاد السطر وشغّلو مرة وحدة فـ Supabase SQL Editor باش يتزاد عمود <span dir="ltr" className="font-mono-num font-bold">module_prices</span>:
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPricesSql()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 whitespace-nowrap"
+                  >
+                    {copiedPricesSql ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedPricesSql ? "تم النسخ" : "نسخ سطر SQL"}
+                  </button>
+                </div>
+                <pre
+                  dir="ltr"
+                  className="mt-2.5 overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono-num text-[11px] text-emerald-300"
+                >
+                  {MODULE_PRICES_SQL_SNIPPET}
+                </pre>
+              </div>
+            )}
 
             <div className="grid gap-4 md:grid-cols-2">
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
@@ -1261,10 +1322,125 @@ export default function AdminUsers() {
               </label>
             </div>
 
+            {/* Per-Module Pricing Section */}
+            <div className="border-t border-slate-100 pt-5">
+              <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Tag size={16} className="text-blue-600" />
+                    <h3 className="text-sm font-black text-slate-900">
+                      أثمنة الموديلات (لكل موديل على حدة)
+                    </h3>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    حدّد الثمن ديال كل موديل (مثلاً: <span className="font-bold">50 درهم</span> أو <span className="font-bold">80 درهم</span>). أي موديل خليتيه خاوي ما غيبانش فيه ثمن مخصص.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={bulkPriceInput}
+                    onChange={(e) => setBulkPriceInput(e.target.value)}
+                    placeholder="ثمن موحّد مثلاً: 50 درهم"
+                    className="h-9 w-44 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = bulkPriceInput.trim();
+                      if (!val) return;
+                      const next: Record<string, string> = { ...settings.module_prices };
+                      MODULES_CATALOG.forEach((mod) => {
+                        next[mod.code.toUpperCase()] = val;
+                      });
+                      setSettings((prev) => ({ ...prev, module_prices: next }));
+                    }}
+                    className="h-9 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-100 whitespace-nowrap"
+                  >
+                    تطبيق على الكل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings((prev) => ({ ...prev, module_prices: {} }))
+                    }
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    مسح الكل
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {MODULES_CATALOG.map((mod) => {
+                  const code = mod.code.toUpperCase();
+                  const priceVal = settings.module_prices?.[code] ?? "";
+                  const previewDetails = getPriceDisplayDetails(priceVal);
+                  return (
+                    <div
+                      key={mod.code}
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                          <span dir="ltr" className="font-mono-num text-blue-600">
+                            {mod.code}
+                          </span>
+                          {mod.freeForSubscribers && (
+                            <span className="text-emerald-700">مجاني للمشتركين</span>
+                          )}
+                        </div>
+                        <p dir="ltr" className="mt-1 truncate text-right text-xs font-black text-slate-900">
+                          {mod.name}
+                        </p>
+                      </div>
+
+                      <div>
+                        <input
+                          type="text"
+                          value={priceVal}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setSettings((prev) => ({
+                              ...prev,
+                              module_prices: {
+                                ...prev.module_prices,
+                                [code]: nextVal,
+                              },
+                            }));
+                          }}
+                          placeholder={
+                            mod.freeForSubscribers
+                              ? "مجاناً للمشتركين أو حدد ثمن..."
+                              : "مثلاً: 50 أو 50 درهم"
+                          }
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
+                        />
+                        {previewDetails && (
+                          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-emerald-700">
+                            <span>{previewDetails.currentLabel}</span>
+                            {previewDetails.originalLabel && (
+                              <span className="text-slate-400 line-through">
+                                {previewDetails.originalLabel}
+                              </span>
+                            )}
+                            {!previewDetails.isFree && (
+                              <span className="text-slate-600">· أداء مرة واحدة</span>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  رقم الواتساب للتواصل والاشتراك
+                  رقم الواتساب للتواصل والتفعيل
                 </label>
                 <input
                   type="text"
@@ -1284,7 +1460,7 @@ export default function AdminUsers() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                  نص ثمن الاشتراك المعروض للطلبة
+                  النص العام للأثمنة (عند عدم تحديد ثمن خاص لموديل)
                 </label>
                 <input
                   type="text"
@@ -1295,7 +1471,7 @@ export default function AdminUsers() {
                       subscription_price_label: e.target.value,
                     }))
                   }
-                  placeholder="150 درهم / الموسم الدراسي"
+                  placeholder="ابتداءً من 50 درهم / للموديل"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1339,10 +1515,10 @@ export default function AdminUsers() {
               <button
                 type="submit"
                 disabled={savingSettings || !isSupabaseConfigured}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
               >
                 <Save size={15} />
-                {savingSettings ? "جاري الحفظ..." : "حفظ إعدادات الوصول والواتساب"}
+                {savingSettings ? "جاري الحفظ..." : "حفظ الإعدادات وأثمنة الموديلات"}
               </button>
             </div>
           </form>

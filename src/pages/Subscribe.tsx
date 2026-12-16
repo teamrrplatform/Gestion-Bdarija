@@ -11,9 +11,11 @@ import {
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { MODULES_CATALOG } from "../data/curriculum";
 import {
   buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
+  getModulePriceDetails,
   isPaidSubscriptionActive,
   normalizeModuleCodeList,
   type PlatformAccessSettings,
@@ -179,6 +181,78 @@ export default function Subscribe() {
             <p className="mt-0.5 text-xs text-slate-600">عبر دروس وتمارين واضحة ومنظمة</p>
           </div>
         </section>
+
+        {/* Per-Module Prices Table when configured */}
+        {(() => {
+          const pricedModules = MODULES_CATALOG.map((mod) => ({
+            ...mod,
+            priceDetails: getModulePriceDetails(mod.code, settings),
+          })).filter(
+            (m): m is typeof m & { priceDetails: NonNullable<typeof m.priceDetails> } =>
+              Boolean(m.priceDetails)
+          );
+
+          if (pricedModules.length === 0) return null;
+
+          return (
+            <section
+              aria-label="أثمنة الموديلات"
+              className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"
+            >
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="text-base font-black text-slate-900">
+                    أثمنة الموديلات المتاحة
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    تقدر تفعل كل موديل على حدة — أداء مرة واحدة فقط.
+                  </p>
+                </div>
+                {settings.subscription_price_label && (
+                  <span className="text-xs font-bold text-emerald-700">
+                    {settings.subscription_price_label}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {pricedModules.map((mod) => (
+                  <Link
+                    key={mod.code}
+                    to={`/module/${mod.code}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3.5 transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+                  >
+                    <div className="min-w-0">
+                      <span dir="ltr" className="font-mono-num text-[11px] font-black text-blue-600">
+                        {mod.code}
+                      </span>
+                      <p dir="ltr" className="mt-0.5 truncate text-right text-xs font-extrabold text-slate-900 sm:text-sm">
+                        {mod.name}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-left whitespace-nowrap">
+                      <div className="flex items-baseline justify-end gap-2">
+                        {mod.priceDetails.originalLabel && (
+                          <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                            {mod.priceDetails.originalLabel}
+                          </span>
+                        )}
+                        <span className="font-mono-num text-sm font-black text-emerald-700">
+                          {mod.priceDetails.currentLabel}
+                        </span>
+                      </div>
+                      {!mod.priceDetails.isFree && (
+                        <span className="block text-[10px] font-bold text-emerald-800">
+                          أداء مرة واحدة
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Minimal FAQ */}
         <section

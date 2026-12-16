@@ -13,6 +13,8 @@ import type { LessonRow } from "../data/curriculum";
 import {
   buildWhatsAppSubscribeUrl,
   DEFAULT_PLATFORM_SETTINGS,
+  getModulePriceDetails,
+  getPriceDisplayDetails,
   isSubscriberBonusModule,
   type AccessDecisionReason,
   type PlatformAccessSettings,
@@ -68,6 +70,9 @@ export default function PaidLessonModal({
   const isSuspended = reason === "suspended";
   const isExpired = reason === "expired";
   const isBonusForSubscribers = isSubscriberBonusModule(targetModule);
+  const modulePriceDetails = getModulePriceDetails(targetModule, settings);
+  const displayPriceDetails =
+    modulePriceDetails || getPriceDisplayDetails(settings.subscription_price_label);
 
   const badgeLabel = isSuspended
     ? "الحساب معلّق مؤقتاً"
@@ -145,6 +150,28 @@ export default function PaidLessonModal({
 
         {!isSuspended && (
           <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs font-semibold text-slate-700">
+            {displayPriceDetails && (
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/75 px-3 py-2 text-xs">
+                <div className="font-black text-slate-900">
+                  {modulePriceDetails ? `ثمن موديل ${targetModule}` : "ثمن الاشتراك"}
+                  {!displayPriceDetails.isFree && (
+                    <span className="block text-[11px] font-bold text-emerald-700">
+                      أداء مرة واحدة
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono-num text-sm font-black text-emerald-800">
+                    {displayPriceDetails.currentLabel}
+                  </span>
+                  {displayPriceDetails.originalLabel && (
+                    <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                      {displayPriceDetails.originalLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="flex items-center gap-2.5">
               <Sparkles size={15} className="shrink-0 text-blue-600" />
               <span>شرح تفاعلي بالدارجة خطوة بخطوة مع تمارين مصححة</span>

@@ -10,12 +10,14 @@ import {
   CheckCircle2,
   ChevronLeft,
   FileText,
+  Gift,
   Globe,
   Languages,
   Laptop,
   Megaphone,
   Monitor,
   Scale,
+  Tag,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -25,14 +27,22 @@ import {
   type ModuleCategory,
   type ModuleRow,
 } from "../data/curriculum";
-import { isPaidSubscriptionActive, type StudentProfileRecord } from "../lib/accessControl";
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  getModulePriceDetails,
+  isPaidSubscriptionActive,
+  type PlatformAccessSettings,
+  type StudentProfileRecord,
+} from "../lib/accessControl";
 import {
   fetchCurrentUserProfile,
   fetchModules,
+  fetchPlatformAccessSettings,
   fetchPublishedLessonCounts,
   isSupabaseConfigured,
   peekCurrentUserProfileCache,
   peekModulesCache,
+  peekPlatformAccessSettingsCache,
   peekPublishedLessonCountsCache,
   supabase,
 } from "../lib/supabase";
@@ -77,6 +87,7 @@ export default function Modules() {
   const initialModules = peekModulesCache();
   const initialCounts = peekPublishedLessonCountsCache();
   const initialProfile = peekCurrentUserProfileCache();
+  const initialSettings = peekPlatformAccessSettingsCache();
   const hasWarmData =
     !isSupabaseConfigured || (initialCounts !== null && initialProfile !== undefined);
 
@@ -92,6 +103,9 @@ export default function Modules() {
   const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(
     initialProfile ?? null
   );
+  const [platformSettings, setPlatformSettings] = useState<PlatformAccessSettings>(
+    initialSettings ?? DEFAULT_PLATFORM_SETTINGS
+  );
   const [loading, setLoading] = useState(!hasWarmData);
   const navigate = useNavigate();
 
@@ -102,14 +116,16 @@ export default function Modules() {
         fetchModules(),
         fetchPublishedLessonCounts(),
         fetchCurrentUserProfile(),
+        fetchPlatformAccessSettings(),
       ])
-        .then(([data, counts, profileRes]) => {
+        .then(([data, counts, profileRes, settingsRes]) => {
           if (!mounted) return;
           if (data.length > 0) {
             setModules(data);
           }
           setLessonCounts(counts);
           setUserProfile(profileRes.profile);
+          setPlatformSettings(settingsRes.settings);
         })
         .finally(() => {
           if (mounted) {
@@ -175,7 +191,9 @@ export default function Modules() {
       Boolean(userProfile) &&
       userProfile?.role !== "admin" &&
       isPaidSubscriptionActive(userProfile, module.code);
+    const priceDetails = getModulePriceDetails(module.code, platformSettings);
     const isGreenModule = isUnlocked || (!isExtra && lessonsCount > 0);
+    const showTryFreeRibbon = lessonsCount > 0 && !isUnlocked;
 
     const cardSurface = isGreenModule
       ? "border-2 border-emerald-500 bg-gradient-to-br from-emerald-200 via-emerald-100 to-emerald-50 shadow-xs hover:border-emerald-600 hover:from-emerald-200 hover:to-emerald-100 focus-visible:outline-emerald-600"
@@ -201,12 +219,6 @@ export default function Modules() {
       ? "text-amber-950 group-hover:text-amber-900"
       : "text-blue-950 group-hover:text-blue-600";
 
-    const subtitleColor = isGreenModule
-      ? "text-emerald-900/85"
-      : isExtra
-      ? "text-amber-950/80"
-      : "text-slate-600";
-
     const arrowColor = isGreenModule
       ? "text-emerald-700 group-hover:text-emerald-950"
       : isExtra
@@ -218,8 +230,17 @@ export default function Modules() {
         key={module.code}
         type="button"
         onClick={() => navigate(`/module/${module.code}`)}
-        className={`group flex min-h-[68px] items-center gap-3 rounded-xl p-3.5 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3.5 ${cardSurface}`}
+        className={`group relative flex min-h-[76px] items-center gap-3 overflow-hidden rounded-xl p-3.5 pl-9 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3.5 sm:pl-10 ${cardSurface}`}
       >
+        {showTryFreeRibbon && (
+          <span
+            aria-label="جرّب مجاناً"
+            className="pointer-events-none absolute top-[13px] -left-[30px] z-10 flex w-[114px] -rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-500 py-[3px] text-[9.5px] font-black text-white shadow-sm"
+          >
+            <Gift size={10} className="shrink-0" />
+            <span>جرّب مجاناً</span>
+          </span>
+        )}
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${iconSurface}`}
         >
@@ -259,7 +280,7 @@ export default function Modules() {
                 قريباً
               </span>
             )}
-            {module.freeForSubscribers && !isUnlocked && (
+            {!priceDetails && module.freeForSubscribers && !isUnlocked && (
               <>
                 <span className="text-amber-400" aria-hidden="true">
                   ·
@@ -279,11 +300,55 @@ export default function Modules() {
 
           <h2
             dir="ltr"
-            className={`mt-0.5 line-clamp-2 text-right text-sm font-extrabold leading-snug transition-colors sm:truncate ${titleColor}`}
+            className={`mt-1 line-clamp-2 text-right text-sm font-black leading-snug transition-colors sm:truncate sm:text-[15px] ${titleColor}`}
           >
             {module.name}
           </h2>
-          <p className={`mt-0.5 line-clamp-2 text-xs font-semibold sm:truncate ${subtitleColor}`}>{module.name_ar}</p>
+
+          {priceDetails && !isUnlocked && (
+            <div
+              className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                isGreenModule
+                  ? "border-emerald-300/80 bg-white/85"
+                  : isExtra
+                  ? "border-amber-300/80 bg-white/85"
+                  : "border-blue-100 bg-blue-50/55"
+              }`}
+            >
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 font-mono-num text-xs font-black sm:text-sm ${
+                    isGreenModule
+                      ? "text-emerald-800"
+                      : isExtra
+                      ? "text-amber-900"
+                      : "text-blue-700"
+                  }`}
+                >
+                  <Tag size={12} className="shrink-0 opacity-80" />
+                  <span>{priceDetails.currentLabel}</span>
+                </span>
+                {priceDetails.originalLabel && (
+                  <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                    {priceDetails.originalLabel}
+                  </span>
+                )}
+              </div>
+              {!priceDetails.isFree && (
+                <span
+                  className={`text-[11px] font-extrabold ${
+                    isGreenModule
+                      ? "text-emerald-700"
+                      : isExtra
+                      ? "text-amber-800"
+                      : "text-slate-600"
+                  }`}
+                >
+                  أداء مرة واحدة
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <ArrowLeft

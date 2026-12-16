@@ -1,130 +1,59 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowDown,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
-  HelpCircle,
-  Languages,
-  Trophy,
-  Users,
-  Video,
+  ClipboardCheck,
+  Gift,
+  GraduationCap,
+  Layers,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import MeetShowcaseModal from "../components/MeetShowcaseModal";
-import CohortsShowcaseModal from "../components/CohortsShowcaseModal";
-import PlatformContentModal from "../components/PlatformContentModal";
-import {
-  DEFAULT_PLATFORM_SETTINGS,
-  type PlatformAccessSettings,
-  type StudentProfileRecord,
-} from "../lib/accessControl";
-import {
-  fetchAllStudentProgress,
-  fetchCurrentUserProfile,
-  fetchPlatformAccessSettings,
-  peekCurrentUserProfileCache,
-  peekPlatformAccessSettingsCache,
-} from "../lib/supabase";
+import homeHeroImage from "../assets/images/homeimage.jpeg";
+import { fetchAllStudentProgress } from "../lib/supabase";
 
-type JourneyAction = "modules" | "cohorts" | "meet";
-
-interface HeroJourneyStep {
-  id: string;
+interface StudyStep {
   num: string;
-  kicker: string;
   title: string;
-  caption: string;
-  summary: string;
-  actionLabel?: string;
-  actionType?: JourneyAction;
-  icon: typeof HelpCircle;
-  nodeStyle: string;
-  kickerStyle: string;
-  cardStyle: string;
-  titleStyle: string;
+  description: string;
+  icon: typeof BookOpen;
+  accentClass: string;
 }
 
-const HERO_JOURNEY_STEPS: HeroJourneyStep[] = [
+const STUDY_STEPS: StudyStep[] = [
   {
-    id: "problem",
     num: "01",
-    kicker: "نقطة البداية",
-    title: "تشتّت المصادر؟",
-    caption: "المراجعة بوحدك أحياناً صعيبة",
-    summary:
-      "كثرة الملخصات والمصطلحات التقنية بالفرنسية كتخلي الفهم صعيب إلا ما كانش معاك توجيه واضح.",
-    icon: HelpCircle,
-    nodeStyle: "bg-rose-50 text-rose-600 ring-1 ring-rose-200",
-    kickerStyle: "text-rose-600",
-    cardStyle: "border-slate-200/90 bg-white",
-    titleStyle: "text-slate-900",
+    title: "اختار الموديل والدرس",
+    description:
+      "تصفّح مواد الشعبة بحال المحاسبة العامة والتدبير، وابدأ مباشرة بالدروس المجانية المفتوحة بلا تسجيل مسبق.",
+    icon: Layers,
+    accentClass: "bg-blue-50 text-blue-600 ring-1 ring-blue-200",
   },
   {
-    id: "lessons",
     num: "02",
-    kicker: "الفهم",
-    title: "دروس مبسّطة ومرتبة",
-    caption: "بالدارجة + مصطلحات رسمية",
-    summary:
-      "شرح هادئ بالدارجة مع الحفاظ على المصطلحات الأكاديمية بالفرنسية، أمثلة تطبيقية وتمارين مصححة.",
-    actionLabel: "تصفح الموديلات",
-    actionType: "modules",
+    title: "افهم بالدارجة والفرنسية",
+    description:
+      "كل فقرة كتعطيك المصطلح الرسمي بالفرنسية كما كيتحط فالامتحان، وتحتو شرح مبسّط بالدارجة مع الجداول والأمثلة.",
     icon: BookOpen,
-    nodeStyle: "bg-blue-50 text-blue-600 ring-1 ring-blue-200",
-    kickerStyle: "text-blue-600",
-    cardStyle: "border-slate-200/90 bg-white",
-    titleStyle: "text-slate-900",
+    accentClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
   },
   {
-    id: "cohorts",
     num: "03",
-    kicker: "المواكبة",
-    title: "مجموعات مراجعة مصغّرة",
-    caption: "فوج 5 متدربين",
-    summary:
-      "أفواج صغيرة للتفاعل المباشر، طرح الأسئلة بأريحية، وتصحيح التمارين فـ حصص Google Meet.",
-    actionLabel: "تعرف على الأفواج",
-    actionType: "cohorts",
-    icon: Users,
-    nodeStyle: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-    kickerStyle: "text-emerald-700",
-    cardStyle: "border-slate-200/90 bg-white",
-    titleStyle: "text-slate-900",
+    title: "طبّق وشوف التصحيح فالحين",
+    description:
+      "وسط كل درس كاينين أسئلة وتمارين حسابية تفاعلية كيعطيوك التصحيح والشرح مباشرة باش تثبت الفهم ديالك.",
+    icon: ClipboardCheck,
+    accentClass: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
   },
   {
-    id: "languages",
     num: "04",
-    kicker: "التواصل المهني",
-    title: "تطوير اللغات المهنية",
-    caption: "فرنسية + إنجليزية",
-    summary:
-      "تدريب عملي على لغة المقاولة، كتابة الإيميلات المهنية، والاستعداد لمقابلات الشغل بهدوء وثقة.",
-    actionLabel: "تفاصيل الحصص",
-    actionType: "meet",
-    icon: Languages,
-    nodeStyle: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
-    kickerStyle: "text-amber-700",
-    cardStyle: "border-slate-200/90 bg-white",
-    titleStyle: "text-slate-900",
-  },
-  {
-    id: "goal",
-    num: "05",
-    kicker: "الثمرة",
-    title: "ثقة أكبر في المسار",
-    caption: "استعداد للامتحان وسوق الشغل",
-    summary:
-      "فهم عملي كيعاونك فـ فروض وامتحانات التكوين المهني، وكيوجدك لممارسة مهنة التسيير بثقة.",
-    icon: Trophy,
-    nodeStyle:
-      "bg-gradient-to-br from-emerald-600 to-blue-600 text-white shadow-sm",
-    kickerStyle: "text-emerald-700",
-    cardStyle:
-      "border-emerald-300/80 bg-gradient-to-b from-emerald-50/60 via-white to-white",
-    titleStyle: "text-emerald-900",
+    title: "احفظ تقدمك وكمّل وقتما بغيتي",
+    description:
+      "كل درس كتكملو كيتسجل فمسارك باش ترجع ليه بسرعة من الهاتف أو الحاسوب وتراجع قبل الفروض والامتحانات.",
+    icon: GraduationCap,
+    accentClass: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
   },
 ];
 
@@ -139,33 +68,15 @@ function readCachedProgressFlag(): boolean {
 }
 
 export default function Home() {
-  const cachedProfile = peekCurrentUserProfileCache();
-  const cachedSettings = peekPlatformAccessSettingsCache();
-
   const [hasProgress, setHasProgress] = useState<boolean>(readCachedProgressFlag);
-  const [userProfile, setUserProfile] = useState<StudentProfileRecord | null>(
-    cachedProfile ?? null
-  );
-  const [platformSettings, setPlatformSettings] = useState<PlatformAccessSettings>(
-    cachedSettings ?? DEFAULT_PLATFORM_SETTINGS
-  );
-  const [isMeetModalOpen, setIsMeetModalOpen] = useState(false);
-  const [isCohortsModalOpen, setIsCohortsModalOpen] = useState(false);
-  const [isContentModalOpen, setIsContentModalOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([
-      fetchAllStudentProgress(),
-      fetchCurrentUserProfile(),
-      fetchPlatformAccessSettings(),
-    ]).then(([progressResult, profileRes, settingsRes]) => {
+    fetchAllStudentProgress().then((progressResult) => {
       if (!mounted) return;
       const nextHasProgress =
         progressResult.authenticated && progressResult.records.length > 0;
       setHasProgress(nextHasProgress);
-      setUserProfile(profileRes.profile);
-      setPlatformSettings(settingsRes.settings);
       try {
         sessionStorage.setItem(
           HOME_PROGRESS_CACHE_KEY,
@@ -184,11 +95,11 @@ export default function Home() {
     <div dir="rtl" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <Navbar />
 
-      <main className="flex flex-1 flex-col justify-center">
-        {/* COMPACT RESUME STRIP ONLY WHEN STUDENT HAS SAVED PROGRESS */}
+      <main className="flex flex-1 flex-col">
+        {/* Compact Resume Strip Only When Returning Student Has Saved Progress */}
         {hasProgress && (
           <section className="border-b border-blue-200 bg-blue-50/75">
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
               <div className="flex items-center gap-2 text-sm font-bold text-blue-950">
                 <CheckCircle2 size={17} className="shrink-0 text-emerald-600" />
                 <span>مرحبا بيك من جديد، تقدمك فالدروس محفوظ.</span>
@@ -204,298 +115,186 @@ export default function Home() {
           </section>
         )}
 
-        {/* HERO SECTION (COMPACT SINGLE-VIEWPORT ENTRY) */}
-        <section className="relative flex-1 overflow-hidden bg-gradient-to-b from-blue-50/85 via-white to-slate-50">
-          {/* Subtle Architectural Grid & Ambient Wash */}
+        {/* HERO SECTION — Single Focused Entry Point */}
+        <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-blue-50/85 via-white to-slate-50">
           <div
             aria-hidden="true"
-            className="hero-grid-pattern pointer-events-none absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_top,black_35%,transparent_78%)]"
+            className="hero-grid-pattern pointer-events-none absolute inset-0 opacity-55 [mask-image:radial-gradient(ellipse_at_top,black_35%,transparent_78%)]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-72 max-w-4xl bg-gradient-to-b from-blue-200/30 via-emerald-100/20 to-transparent blur-3xl"
+            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-4xl bg-gradient-to-b from-blue-200/30 via-emerald-100/15 to-transparent blur-3xl"
           />
 
-          <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-center px-3.5 py-8 text-center sm:px-6 sm:py-14">
-            <h1
-              dir="ltr"
-              className="animate-hero-in mx-auto max-w-4xl text-balance text-3xl font-black leading-[1.15] tracking-tight text-slate-950 sm:text-5xl"
-            >
-              Gestion <span className="text-blue-600">Bdarija</span>
-            </h1>
+          <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+              {/* Right Column (RTL): Minimal Platform Name, Short Description & Big Start CTA */}
+              <div className="text-center lg:col-span-5 lg:text-right">
+                <h1
+                  dir="ltr"
+                  className="animate-hero-in text-balance text-center text-4xl font-black leading-[1.15] tracking-tight text-slate-950 sm:text-5xl lg:text-right lg:text-[54px]"
+                >
+                  Gestion <span className="text-blue-600">Bdarija</span>
+                </h1>
 
-            <p
-              style={{ animationDelay: "110ms" }}
-              className="animate-hero-in mx-auto mt-3 max-w-2xl text-sm font-semibold leading-relaxed text-slate-600 sm:text-base"
-            >
-              دروس وتمارين مبسّطة بالدارجة والمصطلحات المهنية باش تفهم مواد التسيير، المحاسبة، واللغات خطوة بخطوة، وتحضّر بثقة للامتحان وسوق الشغل.
+                <p
+                  style={{ animationDelay: "80ms" }}
+                  className="animate-hero-in mx-auto mt-4 max-w-md text-base font-semibold leading-relaxed text-slate-600 sm:text-lg lg:mx-0"
+                >
+                  دروس مبسّطة بالدارجة لموديلات تسيير المقاولات، مع أمثلة تطبيقية وتمارين بتصحيح فوري.
+                </p>
+
+                {/* Big, Clear Single Primary CTA Button */}
+                <div
+                  style={{ animationDelay: "150ms" }}
+                  className="animate-hero-in mt-7 flex justify-center lg:justify-start"
+                >
+                  <Link
+                    to="/modules"
+                    className="group inline-flex min-h-[56px] w-full max-w-[260px] items-center justify-center gap-3 rounded-2xl bg-blue-600 px-10 py-3.5 text-lg font-black text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg active:scale-[0.98] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
+                  >
+                    <span>ابدأ</span>
+                    <ArrowLeft
+                      size={22}
+                      className="transition-transform duration-200 group-hover:-translate-x-1"
+                    />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Left Column (RTL): Welcome Illustration with 'لأول مرة في المغرب' Gift Ribbon */}
+              <div
+                style={{ animationDelay: "140ms" }}
+                className="animate-hero-in lg:col-span-7"
+              >
+                <div className="relative mx-auto max-w-xl overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm lg:max-w-none">
+                  <span
+                    aria-label="لأول مرة في المغرب"
+                    className="pointer-events-none absolute top-[27px] -right-[48px] z-10 flex w-[172px] rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-500 py-1 text-[9.5px] font-black text-white shadow-md whitespace-nowrap sm:top-[32px] sm:-right-[56px] sm:w-[204px] sm:py-1.5 sm:text-[11px]"
+                  >
+                    <Gift size={12} className="shrink-0 sm:h-[13px] sm:w-[13px]" />
+                    <span>لأول مرة في المغرب</span>
+                  </span>
+                  <img
+                    src={homeHeroImage}
+                    alt="منصة Gestion Bdarija لشرح موديلات شعبة تسيير المقاولات مع تمارين تطبيقية وتعلم اللغات"
+                    className="block h-auto w-full rounded-xl"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SIMPLE EXPLANATION OF HOW STUDYING ON THE PLATFORM WORKS */}
+        <section
+          aria-label="كيفية الدراسة في المنصة"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-9 sm:px-6 sm:py-12"
+        >
+          <div className="mb-6 flex flex-col items-start justify-between gap-2 border-b border-slate-200/90 pb-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-extrabold text-blue-700">
+                كيفية الدراسة في المنصة
+              </p>
+              <h2 className="mt-1 text-xl font-black text-slate-950 sm:text-2xl">
+                كيفاش كتقرا وتراجع في Gestion Bdarija؟
+              </h2>
+            </div>
+            <p className="text-xs font-semibold text-slate-500 sm:text-sm">
+              منهجية واضحة وبسيطة بلا تعقيد ولا تشتت
             </p>
+          </div>
 
-            <div
-              style={{ animationDelay: "150ms" }}
-              className="animate-hero-in mx-auto mt-6 grid w-full max-w-md grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center sm:gap-3"
-            >
-              <Link
-                to="/modules"
-                className="group inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-7 sm:text-base"
-              >
-                <span>ابدأ التعلم</span>
-                <ArrowLeft
-                  size={18}
-                  className="transition-transform duration-200 group-hover:-translate-x-0.5"
-                />
-              </Link>
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            {/* 4 Numbered Study Steps (7 cols) */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+              {STUDY_STEPS.map((step) => {
+                const StepIcon = step.icon;
+                return (
+                  <article
+                    key={step.num}
+                    className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors hover:border-blue-300"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl ${step.accentClass}`}
+                        >
+                          <StepIcon size={19} />
+                        </span>
+                        <span className="font-mono-num text-sm font-black text-slate-300 tabular-nums">
+                          {step.num}
+                        </span>
+                      </div>
 
-              <button
-                type="button"
-                onClick={() => setIsCohortsModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
-              >
-                <Users size={16} className="shrink-0 text-blue-600" />
-                <span>أفواج المراجعة</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsMeetModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-amber-300 shadow-xs transition-colors duration-200 hover:border-amber-300 hover:bg-slate-800 active:scale-[0.98] whitespace-nowrap sm:px-5 sm:text-sm"
-              >
-                <Video size={16} className="shrink-0 text-blue-400" />
-                <span>حصص Google Meet</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsContentModalOpen(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors duration-200 hover:border-blue-400 hover:bg-blue-50/40 hover:text-slate-950 active:scale-[0.98] min-[360px]:col-span-2 whitespace-nowrap sm:px-5 sm:text-sm"
-              >
-                <BookOpen size={16} className="shrink-0 text-emerald-600" />
-                <span>نظرة على المحتوى</span>
-              </button>
+                      <h3 className="mt-4 text-base font-black text-slate-900">
+                        {step.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs font-medium leading-6 text-slate-600 sm:text-[13px]">
+                        {step.description}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
-            {/* LEARNING ROADMAP & PLATFORM SUMMARY (Mobile Vertical Timeline -> Desktop 5-Step Flow) */}
-            <section
-              aria-label="خارطة التعلم وملخص المنصة"
-              style={{ animationDelay: "200ms" }}
-              className="animate-hero-in mx-auto mt-10 w-full text-right"
+            {/* Realistic Lesson Anatomy Preview (5 cols) */}
+            <aside
+              aria-label="مثال توضيحي لشكل الدرس داخل المنصة"
+              className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
             >
-              <div className="mb-5 flex flex-col items-start justify-between gap-1 border-b border-slate-200/80 pb-3.5 sm:flex-row sm:items-end sm:gap-4">
-                <div>
-                  <p className="text-[11px] font-extrabold tracking-wide text-blue-700 sm:text-xs">
-                    مسار التعلم · 5 خطوات واضحة
-                  </p>
-                  <h2 className="mt-1 text-lg font-black text-slate-950 sm:text-xl">
-                    رفقة تعليمية تمشي معاك من الفهم الأول حتى الاستعداد المهني
-                  </h2>
-                </div>
-                <p className="text-xs font-semibold text-slate-500">
-                  خطوات عملية كتنظم ليك المراجعة بلا تشتت
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <p className="text-xs font-black text-slate-900">
+                  شنو كتلقى داخل كل درس؟
                 </p>
+                <span dir="ltr" className="font-mono-num text-[11px] font-bold text-blue-600">
+                  M104 · نموذج توضيحي
+                </span>
               </div>
 
-              {/* Mobile & Tablet Vertical Roadmap (< lg) */}
-              <div className="relative space-y-3 lg:hidden">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-6 bottom-6 right-[21px] w-px bg-gradient-to-b from-rose-200 via-blue-200 to-emerald-400"
-                />
+              <div className="mt-4 space-y-3.5">
+                {/* Step A: Bilingual Concept */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5">
+                  <p className="text-[11px] font-extrabold text-blue-700">
+                    1. القاعدة الرسمية + الشرح بالدارجة
+                  </p>
+                  <p
+                    dir="ltr"
+                    className="mt-2 rounded-lg bg-white px-3 py-2 text-left font-mono-num text-xs font-semibold leading-relaxed text-slate-800 ring-1 ring-slate-200/80"
+                  >
+                    Le Bilan présente la situation patrimoniale de l&apos;entreprise : Actif (emplois) et Passif (ressources).
+                  </p>
+                  <p className="mt-2 text-xs font-semibold leading-6 text-slate-700">
+                    <span className="font-black text-slate-900">بالدارجة:</span> الحصيلة هي جدول كيقسّم أموال الشركة لجوج جهات: فين تحطّات الفلوس (Actif) ومنين جات (Passif).
+                  </p>
+                </div>
 
-                {HERO_JOURNEY_STEPS.map((step, index) => {
-                  const StepIcon = step.icon;
-                  const isLast = index === HERO_JOURNEY_STEPS.length - 1;
-                  return (
-                    <div
-                      key={step.id}
-                      className="relative flex items-stretch gap-3"
-                    >
-                      <div className="relative z-10 flex shrink-0 flex-col items-center pt-3">
-                        <span
-                          className={`flex h-11 w-11 items-center justify-center rounded-xl ${step.nodeStyle}`}
-                        >
-                          <StepIcon size={20} />
-                        </span>
-                        {!isLast && (
-                          <ArrowDown
-                            size={13}
-                            aria-hidden="true"
-                            className="mt-1.5 text-slate-300"
-                          />
-                        )}
-                      </div>
-
-                      <div
-                        className={`min-w-0 flex-1 rounded-2xl border p-3.5 shadow-2xs sm:p-4 ${step.cardStyle}`}
-                      >
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-extrabold">
-                          <span className={`font-mono-num tabular-nums ${step.kickerStyle}`}>
-                            {step.num}
-                          </span>
-                          <span aria-hidden="true" className="text-slate-300">
-                            ·
-                          </span>
-                          <span className={step.kickerStyle}>{step.kicker}</span>
-                          <span aria-hidden="true" className="text-slate-300">
-                            ·
-                          </span>
-                          <span className="font-bold text-slate-500">
-                            {step.caption}
-                          </span>
-                        </div>
-
-                        <h3 className={`mt-1 text-base font-black ${step.titleStyle}`}>
-                          {step.title}
-                        </h3>
-
-                        <p className="mt-1 text-xs font-medium leading-relaxed text-slate-600">
-                          {step.summary}
-                        </p>
-
-                        {step.actionLabel && step.actionType === "modules" && (
-                          <Link
-                            to="/modules"
-                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-blue-700 hover:underline"
-                          >
-                            <span>{step.actionLabel}</span>
-                            <ArrowLeft size={14} />
-                          </Link>
-                        )}
-                        {step.actionLabel && step.actionType === "cohorts" && (
-                          <button
-                            type="button"
-                            onClick={() => setIsCohortsModalOpen(true)}
-                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-emerald-700 hover:underline"
-                          >
-                            <span>{step.actionLabel}</span>
-                            <ArrowLeft size={14} />
-                          </button>
-                        )}
-                        {step.actionLabel && step.actionType === "meet" && (
-                          <button
-                            type="button"
-                            onClick={() => setIsMeetModalOpen(true)}
-                            className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-extrabold text-amber-700 hover:underline"
-                          >
-                            <span>{step.actionLabel}</span>
-                            <ArrowLeft size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop 5-Column Connected Roadmap (>= lg) */}
-              <div className="relative hidden lg:block">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-[22px] right-12 left-12 h-px bg-gradient-to-l from-rose-200 via-blue-200 to-emerald-400"
-                />
-
-                <div className="grid grid-cols-5 items-stretch gap-3.5">
-                  {HERO_JOURNEY_STEPS.map((step) => {
-                    const StepIcon = step.icon;
-                    return (
-                      <div
-                        key={step.id}
-                        className="relative flex flex-col items-center text-right"
-                      >
-                        <div className="relative z-10 mb-3 flex items-center justify-center">
-                          <span
-                            className={`flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-200 hover:scale-105 ${step.nodeStyle}`}
-                          >
-                            <StepIcon size={20} />
-                          </span>
-                        </div>
-
-                        <div
-                          className={`flex w-full flex-1 flex-col justify-between rounded-2xl border p-4 shadow-2xs transition-colors duration-200 hover:border-blue-300 ${step.cardStyle}`}
-                        >
-                          <div>
-                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
-                              <span className={`font-mono-num tabular-nums ${step.kickerStyle}`}>
-                                {step.num}
-                              </span>
-                              <span aria-hidden="true" className="text-slate-300">
-                                ·
-                              </span>
-                              <span className={step.kickerStyle}>{step.kicker}</span>
-                            </div>
-
-                            <h3 className={`mt-1.5 text-sm font-black ${step.titleStyle}`}>
-                              {step.title}
-                            </h3>
-                            <p className="mt-0.5 text-[11.5px] font-bold text-slate-500">
-                              {step.caption}
-                            </p>
-                            <p className="mt-2 text-xs font-medium leading-relaxed text-slate-600">
-                              {step.summary}
-                            </p>
-                          </div>
-
-                          {step.actionLabel && step.actionType === "modules" && (
-                            <Link
-                              to="/modules"
-                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-blue-700 hover:underline"
-                            >
-                              <span>{step.actionLabel}</span>
-                              <ArrowLeft size={13} />
-                            </Link>
-                          )}
-                          {step.actionLabel && step.actionType === "cohorts" && (
-                            <button
-                              type="button"
-                              onClick={() => setIsCohortsModalOpen(true)}
-                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-emerald-700 hover:underline"
-                            >
-                              <span>{step.actionLabel}</span>
-                              <ArrowLeft size={13} />
-                            </button>
-                          )}
-                          {step.actionLabel && step.actionType === "meet" && (
-                            <button
-                              type="button"
-                              onClick={() => setIsMeetModalOpen(true)}
-                              className="mt-3 inline-flex items-center gap-1 border-t border-slate-100 pt-2.5 text-[11.5px] font-extrabold text-amber-700 hover:underline"
-                            >
-                              <span>{step.actionLabel}</span>
-                              <ArrowLeft size={13} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                {/* Step B: Instant Practice Feedback */}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/45 p-3.5">
+                  <p className="text-[11px] font-extrabold text-emerald-800">
+                    2. تمرين تطبيقي بتصحيح فوري
+                  </p>
+                  <p className="mt-1.5 text-xs font-bold text-slate-900">
+                    فين كيتسجل رأس المال (<span dir="ltr" className="font-mono-num">Capital social</span>) فالحصيلة؟
+                  </p>
+                  <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-bold text-emerald-900">
+                    <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+                    <span dir="ltr" className="font-mono-num">
+                      Passif (Financement permanent)
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] font-medium leading-5 text-emerald-900">
+                    صحيح! حيت رأس المال هو مصدر التمويل الدائم ديال الشركة، داكشي علاش كيتحط فـ Passif.
+                  </p>
                 </div>
               </div>
-            </section>
+            </aside>
           </div>
         </section>
       </main>
 
       <Footer />
-
-      <CohortsShowcaseModal
-        isOpen={isCohortsModalOpen}
-        onClose={() => setIsCohortsModalOpen(false)}
-        settings={platformSettings}
-        userEmail={userProfile?.email}
-        userName={userProfile?.full_name}
-      />
-
-      <MeetShowcaseModal
-        isOpen={isMeetModalOpen}
-        onClose={() => setIsMeetModalOpen(false)}
-        settings={platformSettings}
-        userEmail={userProfile?.email}
-        userName={userProfile?.full_name}
-      />
-
-      <PlatformContentModal
-        isOpen={isContentModalOpen}
-        onClose={() => setIsContentModalOpen(false)}
-      />
     </div>
   );
 }

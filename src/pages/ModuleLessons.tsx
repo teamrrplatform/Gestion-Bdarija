@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, ChevronLeft, Clock, Lock } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronLeft, Clock, Gift, Lock, Tag } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -9,6 +9,7 @@ import type { LessonRow, ModuleRow } from "../data/curriculum";
 import {
   DEFAULT_PLATFORM_SETTINGS,
   evaluateLessonAccess,
+  getModulePriceDetails,
   isPaidSubscriptionActive,
   type AccessDecisionReason,
   type PlatformAccessSettings,
@@ -118,6 +119,7 @@ export default function ModuleLessons() {
   ).length;
 
   const isModuleUnlocked = isPaidSubscriptionActive(userProfile, moduleCode);
+  const priceDetails = getModulePriceDetails(moduleCode, platformSettings);
 
   const hasLockedLessons = lessons.some(
     (lesson) =>
@@ -211,23 +213,35 @@ export default function ModuleLessons() {
             {loading ? "جاري التحميل..." : module?.name ?? "الموديل غير موجود"}
           </h1>
 
-          {module?.name_ar && (
-            <p
-              className={`mt-1 text-base font-bold ${
-                isModuleUnlocked
-                  ? "text-emerald-100"
-                  : module?.isExtraTrack || module?.category === "languages"
-                  ? "text-amber-100"
-                  : "text-blue-100"
-              }`}
-            >
-              {module.name_ar}
-            </p>
-          )}
           {module?.description && (
             <p className="mt-1.5 text-xs leading-6 text-white/80 sm:text-sm">
               {module.description}
             </p>
+          )}
+
+          {!isModuleUnlocked && priceDetails && (
+            <div className="mt-4 inline-flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 backdrop-blur-xs">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white/90">
+                <Tag size={13} className="text-amber-300" />
+                <span>ثمن الموديل:</span>
+              </span>
+              <span className="font-mono-num text-base font-black text-amber-300">
+                {priceDetails.currentLabel}
+              </span>
+              {priceDetails.originalLabel && (
+                <span className="font-mono-num text-xs font-bold text-white/60 line-through decoration-rose-300">
+                  {priceDetails.originalLabel}
+                </span>
+              )}
+              {!priceDetails.isFree && (
+                <>
+                  <span aria-hidden="true" className="text-white/35">·</span>
+                  <span className="text-xs font-extrabold text-emerald-200">
+                    أداء مرة واحدة
+                  </span>
+                </>
+              )}
+            </div>
           )}
         </div>
 
@@ -332,6 +346,8 @@ export default function ModuleLessons() {
                 </>
               );
 
+              const isFreeLesson = lesson.access_level !== "paid" && !isLocked;
+
               return (
                 <button
                   key={lesson.id}
@@ -343,12 +359,21 @@ export default function ModuleLessons() {
                     }
                     navigate(buildLessonPath(moduleCode || lesson.module_code, lesson));
                   }}
-                  className={`group flex w-full items-center justify-between gap-2.5 rounded-2xl border p-3.5 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:gap-4 sm:p-5 ${
+                  className={`group relative flex w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border p-3.5 pl-11 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:gap-4 sm:p-5 sm:pl-14 ${
                     isLocked
                       ? "border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/40"
                       : "border-blue-200/90 bg-white shadow-2xs hover:border-blue-400 hover:bg-blue-50/40"
                   }`}
                 >
+                  {isFreeLesson && (
+                    <span
+                      aria-label="درس مجاني"
+                      className="pointer-events-none absolute top-[9px] -left-[27px] z-10 flex w-[96px] -rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-500 py-[3px] text-[10px] font-black tracking-wide text-white shadow-sm"
+                    >
+                      <Gift size={11} className="shrink-0" />
+                      <span>مجاني</span>
+                    </span>
+                  )}
                   <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">
                     <div
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono-num text-xs font-bold sm:h-12 sm:w-12 sm:rounded-xl sm:text-base ${
@@ -416,7 +441,7 @@ export default function ModuleLessons() {
                 <SubscribeInviteCard
                   variant="banner"
                   moduleCode={moduleCode}
-                  moduleName={module?.name_ar}
+                  moduleName={module?.name}
                   settings={platformSettings}
                   userEmail={userEmail}
                   userName={userProfile?.full_name}
@@ -434,7 +459,7 @@ export default function ModuleLessons() {
         lesson={lockedPreview?.lesson ?? null}
         reason={lockedPreview?.reason}
         moduleCode={moduleCode}
-        moduleName={module?.name_ar}
+        moduleName={module?.name}
         settings={platformSettings}
         userEmail={userEmail}
         userName={userProfile?.full_name}

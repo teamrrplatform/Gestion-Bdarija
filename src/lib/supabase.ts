@@ -11,6 +11,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   evaluateLessonAccess,
   normalizeModuleCodeList,
+  normalizeModulePricesMap,
   type AccessDecision,
   type PlatformAccessSettings,
   type StudentProfileRecord,
@@ -67,10 +68,12 @@ let inflightModulesPromise: Promise<ModuleRow[]> | null = null;
 let cachedSettingsEntry: CacheEntry<{
   settings: PlatformAccessSettings;
   tableMissing: boolean;
+  modulePricesColumnMissing?: boolean;
 }> | null = null;
 let inflightSettingsPromise: Promise<{
   settings: PlatformAccessSettings;
   tableMissing: boolean;
+  modulePricesColumnMissing?: boolean;
 }> | null = null;
 
 let cachedLessonCountsEntry: CacheEntry<Record<string, number>> | null = null;
@@ -1687,6 +1690,7 @@ export async function fetchCurrentUserProfile(): Promise<{
 export async function fetchPlatformAccessSettings(): Promise<{
   settings: PlatformAccessSettings;
   tableMissing: boolean;
+  modulePricesColumnMissing?: boolean;
 }> {
   if (!supabase) {
     return { settings: DEFAULT_PLATFORM_SETTINGS, tableMissing: false };
@@ -1720,8 +1724,11 @@ export async function fetchPlatformAccessSettings(): Promise<{
         return res;
       }
 
+      const hasModulePricesCol = Object.prototype.hasOwnProperty.call(data, "module_prices");
+
       const res = {
         tableMissing: false,
+        modulePricesColumnMissing: !hasModulePricesCol,
         settings: {
           paid_mode_enabled:
             typeof data.paid_mode_enabled === "boolean"
@@ -1744,6 +1751,7 @@ export async function fetchPlatformAccessSettings(): Promise<{
             data.subscription_price_label.trim()
               ? data.subscription_price_label.trim()
               : DEFAULT_PLATFORM_SETTINGS.subscription_price_label,
+          module_prices: normalizeModulePricesMap(data.module_prices),
           invite_headline:
             typeof data.invite_headline === "string" && data.invite_headline.trim()
               ? data.invite_headline.trim()
@@ -1768,27 +1776,61 @@ export async function fetchPlatformAccessSettings(): Promise<{
 
 export async function updatePlatformAccessSettings(
   settings: PlatformAccessSettings
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; modulePricesColumnMissing?: boolean }> {
   if (!supabase) return { error: "Supabase غير مربوط بعد." };
+
+  const normalizedPrices = normalizeModulePricesMap(settings.module_prices);
+  const cleanSettings: PlatformAccessSettings = {
+    ...settings,
+    module_prices: normalizedPrices,
+  };
+
+  const basePayload = {
+    id: "global",
+    paid_mode_enabled: cleanSettings.paid_mode_enabled,
+    free_lessons_require_login: cleanSettings.free_lessons_require_login,
+    whatsapp_number: cleanSettings.whatsapp_number,
+    whatsapp_display: cleanSettings.whatsapp_display,
+    subscription_price_label: cleanSettings.subscription_price_label,
+    invite_headline: cleanSettings.invite_headline,
+    invite_description: cleanSettings.invite_description,
+    updated_at: new Date().toISOString(),
+  };
 
   const { error } = await supabase.from("platform_settings").upsert(
     {
-      id: "global",
-      paid_mode_enabled: settings.paid_mode_enabled,
-      free_lessons_require_login: settings.free_lessons_require_login,
-      whatsapp_number: settings.whatsapp_number,
-      whatsapp_display: settings.whatsapp_display,
-      subscription_price_label: settings.subscription_price_label,
-      invite_headline: settings.invite_headline,
-      invite_description: settings.invite_description,
-      updated_at: new Date().toISOString(),
+      ...basePayload,
+      module_prices: normalizedPrices,
     },
     { onConflict: "id" }
   );
 
+  if (error && isMissingColumnError(error)) {
+    const fallbackRes = await supabase
+      .from("platform_settings")
+      .upsert(basePayload, { onConflict: "id" });
+
+    if (!fallbackRes.error) {
+      cachedSettingsEntry = {
+        value: {
+          settings: cleanSettings,
+          tableMissing: false,
+          modulePricesColumnMissing: true,
+        },
+        expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+      };
+      return { modulePricesColumnMissing: true };
+    }
+    return { error: fallbackRes.error.message, modulePricesColumnMissing: true };
+  }
+
   if (!error) {
     cachedSettingsEntry = {
-      value: { settings, tableMissing: false },
+      value: {
+        settings: cleanSettings,
+        tableMissing: false,
+        modulePricesColumnMissing: false,
+      },
       expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
     };
   }

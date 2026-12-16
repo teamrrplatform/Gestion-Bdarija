@@ -26,6 +26,7 @@ export interface PlatformAccessSettings {
   whatsapp_number: string;
   whatsapp_display: string;
   subscription_price_label: string;
+  module_prices: Record<string, string>;
   invite_headline: string;
   invite_description: string;
 }
@@ -36,6 +37,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformAccessSettings = {
   whatsapp_number: "212647400201",
   whatsapp_display: "0647400201",
   subscription_price_label: "ابتداءً من 50 درهم / للموديل",
+  module_prices: {},
   invite_headline: "تحتاج مساعدة في المراجعة؟ تواصل معنا",
   invite_description:
     "تواصل معنا عبر واتساب، وسنساعدك على فهم الدروس وتنظيم مراجعتك.",
@@ -68,6 +70,125 @@ export function normalizeModuleCodeList(value: unknown): string[] {
     result.push(clean);
   }
   return result;
+}
+
+export function normalizeModulePricesMap(value: unknown): Record<string, string> {
+  let rawObj: Record<string, unknown> | null = null;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        rawObj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      rawObj = null;
+    }
+  } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    rawObj = value as Record<string, unknown>;
+  }
+
+  if (!rawObj) return {};
+
+  const normalized: Record<string, string> = {};
+  for (const [key, rawPrice] of Object.entries(rawObj)) {
+    const cleanCode = key.trim().toUpperCase();
+    if (!cleanCode || typeof rawPrice !== "string") continue;
+    const cleanPrice = rawPrice.trim();
+    if (!cleanPrice) continue;
+    normalized[cleanCode] = cleanPrice;
+  }
+  return normalized;
+}
+
+export interface PriceDisplayDetails {
+  currentLabel: string;
+  originalLabel: string | null;
+  isFree: boolean;
+}
+
+export function formatPriceDisplay(rawPrice: string): string {
+  const clean = rawPrice.trim();
+  if (!clean) return "";
+
+  if (/^0+(?:[.,]0+)?$/.test(clean)) {
+    return "مجاناً";
+  }
+
+  // If admin typed only a number (e.g. "50" or "49.5"), append "درهم"
+  if (/^\d+(?:[.,]\d+)?$/.test(clean)) {
+    return `${clean} درهم`;
+  }
+
+  // If admin typed "50dh" / "50 dh" / "50 mad", normalize to Arabic currency label
+  const dhMatch = clean.match(/^(\d+(?:[.,]\d+)?)\s*(?:dh|dhs|mad)$/i);
+  if (dhMatch) {
+    return `${dhMatch[1]} درهم`;
+  }
+
+  return clean;
+}
+
+export function getPriceDisplayDetails(
+  rawPrice: string | null | undefined
+): PriceDisplayDetails | null {
+  if (!rawPrice) return null;
+  const clean = rawPrice.trim();
+  if (!clean) return null;
+
+  const formatted = formatPriceDisplay(clean);
+  if (!formatted) return null;
+
+  if (
+    formatted === "مجاناً" ||
+    /^(?:مجانا|مجاناً|مجاني|free|gratuit)$/i.test(clean)
+  ) {
+    return {
+      currentLabel: "مجاناً",
+      originalLabel: null,
+      isFree: true,
+    };
+  }
+
+  const numMatch = clean.match(/^(\d+(?:[.,]\d+)?)(?:\s*(.*))?$/);
+  let originalLabel: string | null = null;
+  if (numMatch) {
+    const amount = Number.parseFloat(numMatch[1].replace(",", "."));
+    if (Number.isFinite(amount) && amount > 0) {
+      const doubled = amount * 2;
+      const doubledText = Number.isInteger(doubled)
+        ? String(doubled)
+        : doubled.toFixed(2).replace(/\.?0+$/, "");
+      originalLabel = `${doubledText} درهم`;
+    }
+  }
+
+  return {
+    currentLabel: formatted,
+    originalLabel,
+    isFree: false,
+  };
+}
+
+export function getModulePriceLabel(
+  moduleCode: string | undefined,
+  settings: Pick<PlatformAccessSettings, "module_prices"> | null | undefined
+): string | null {
+  if (!moduleCode || !settings?.module_prices) return null;
+  const cleanCode = moduleCode.trim().toUpperCase();
+  const price = settings.module_prices[cleanCode];
+  if (typeof price !== "string") return null;
+  const formatted = formatPriceDisplay(price);
+  return formatted || null;
+}
+
+export function getModulePriceDetails(
+  moduleCode: string | undefined,
+  settings: Pick<PlatformAccessSettings, "module_prices"> | null | undefined
+): PriceDisplayDetails | null {
+  if (!moduleCode || !settings?.module_prices) return null;
+  const cleanCode = moduleCode.trim().toUpperCase();
+  const price = settings.module_prices[cleanCode];
+  return getPriceDisplayDetails(price);
 }
 
 export const SUBSCRIBER_BONUS_MODULES = ["FR-PRO"] as const;
@@ -274,10 +395,14 @@ create table if not exists public.platform_settings (
   whatsapp_number text not null default '212647400201',
   whatsapp_display text not null default '0647400201',
   subscription_price_label text not null default 'ابتداءً من 50 درهم / للموديل',
+  module_prices jsonb not null default '{}'::jsonb,
   invite_headline text not null default 'فعّل الموديل اللي بغيتي فـ Gestion Bdarija',
   invite_description text not null default 'تقدر تفعّل كل موديل على حدا ولا جميع الموديلات عبر واتساب، وتستافد من الدروس التفاعلية وملخصات PDF.',
   updated_at timestamptz not null default now()
 );
+
+alter table public.platform_settings
+  add column if not exists module_prices jsonb not null default '{}'::jsonb;
 
 insert into public.platform_settings (id)
 values ('global')
