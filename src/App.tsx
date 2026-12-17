@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import Home from "./pages/Home";
 import MobileBottomNav from "./components/MobileBottomNav";
 import OfflineIndicator from "./components/OfflineIndicator";
@@ -16,6 +16,37 @@ const AdminLessons = lazy(routeLoaders.adminLessons);
 const AdminUsers = lazy(routeLoaders.adminUsers);
 const AdminInstagramStudio = lazy(routeLoaders.adminStudio);
 const AdminWorksheetStudio = lazy(routeLoaders.adminWorksheet);
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "auto" : "smooth";
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (hash) {
+        const target = document.getElementById(hash.slice(1));
+        if (target) {
+          target.scrollIntoView({ behavior, block: "start" });
+          return;
+        }
+      }
+
+      if (window.scrollY > 0 || window.scrollX > 0) {
+        window.scrollTo({ top: 0, left: 0, behavior });
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [pathname, hash]);
+
+  return null;
+}
 
 function PageLoader() {
   const [showSkeleton, setShowSkeleton] = useState(false);
@@ -50,6 +81,7 @@ function PageLoader() {
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<Home />} />
