@@ -18,6 +18,7 @@ import {
   KeyRound,
   Languages,
   Laptop,
+  Loader2,
   LogIn,
   LogOut,
   Megaphone,
@@ -175,6 +176,7 @@ export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [passwordRecoveryOpen, setPasswordRecoveryOpen] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("reset") === "1";
@@ -382,10 +384,15 @@ export default function Dashboard() {
 
   const handleSignOut = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
-    setAuthUser(null);
-    setProgressRecords([]);
-    setPasswordRecoveryOpen(false);
+    setSigningOut(true);
+    try {
+      await supabase.auth.signOut();
+      setAuthUser(null);
+      setProgressRecords([]);
+      setPasswordRecoveryOpen(false);
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -491,11 +498,16 @@ export default function Dashboard() {
             {authUser && (
               <button
                 type="button"
+                disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap shrink-0"
               >
-                <LogOut size={14} />
-                خروج
+                {signingOut ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <LogOut size={14} />
+                )}
+                <span>{signingOut ? "جاري الخروج..." : "خروج"}</span>
               </button>
             )}
 
@@ -516,9 +528,10 @@ export default function Dashboard() {
                     type="button"
                     disabled={resetting}
                     onClick={() => void handleResetAllProgress()}
-                    className="min-h-[36px] rounded-md bg-red-600 px-3 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-red-600 px-3 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
-                    {resetting ? "جاري المسح..." : "نعم"}
+                    {resetting && <Loader2 size={12} className="animate-spin" />}
+                    <span>{resetting ? "جاري المسح..." : "نعم"}</span>
                   </button>
                   <button
                     type="button"
@@ -616,9 +629,10 @@ export default function Dashboard() {
               <button
                 type="submit"
                 disabled={updatingPassword}
-                className="h-11 rounded-xl bg-blue-600 px-5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
               >
-                {updatingPassword ? "جاري الحفظ..." : "حفظ كلمة المرور"}
+                {updatingPassword && <Loader2 size={14} className="animate-spin" />}
+                <span>{updatingPassword ? "جاري الحفظ..." : "حفظ كلمة المرور"}</span>
               </button>
             </form>
 

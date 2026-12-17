@@ -14,6 +14,7 @@ import {
   Globe,
   Languages,
   Laptop,
+  Loader2,
   Megaphone,
   Monitor,
   Scale,
@@ -34,6 +35,7 @@ import {
   type PlatformAccessSettings,
   type StudentProfileRecord,
 } from "../lib/accessControl";
+import { prefetchRoute, warmStudentRoutes } from "../lib/routePrefetch";
 import {
   fetchCurrentUserProfile,
   fetchModules,
@@ -107,10 +109,14 @@ export default function Modules() {
     initialSettings ?? DEFAULT_PLATFORM_SETTINGS
   );
   const [loading, setLoading] = useState(!hasWarmData);
+  const [delayedOpeningCode, setDelayedOpeningCode] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     let mounted = true;
+    const prefetchTimer = window.setTimeout(() => {
+      warmStudentRoutes();
+    }, 250);
     const loadModulesPage = () => {
       Promise.all([
         fetchModules(),
@@ -139,6 +145,7 @@ export default function Modules() {
     if (!supabase) {
       return () => {
         mounted = false;
+        window.clearTimeout(prefetchTimer);
       };
     }
 
@@ -151,6 +158,7 @@ export default function Modules() {
 
     return () => {
       mounted = false;
+      window.clearTimeout(prefetchTimer);
       subscription.unsubscribe();
     };
   }, []);
@@ -193,7 +201,10 @@ export default function Modules() {
       isPaidSubscriptionActive(userProfile, module.code);
     const priceDetails = getModulePriceDetails(module.code, platformSettings);
     const isGreenModule = isUnlocked || (!isExtra && lessonsCount > 0);
-    const showTryFreeRibbon = lessonsCount > 0 && !isUnlocked;
+    const showSubscribersFreeRibbon = Boolean(module.freeForSubscribers) && !isUnlocked;
+    const showTryFreeRibbon =
+      lessonsCount > 0 && !isUnlocked && !showSubscribersFreeRibbon;
+    const hasCornerRibbon = showSubscribersFreeRibbon || showTryFreeRibbon;
 
     const cardSurface = isGreenModule
       ? "border-2 border-emerald-500 bg-gradient-to-br from-emerald-200 via-emerald-100 to-emerald-50 shadow-xs hover:border-emerald-600 hover:from-emerald-200 hover:to-emerald-100 focus-visible:outline-emerald-600"
@@ -225,17 +236,45 @@ export default function Modules() {
       ? "text-amber-700 group-hover:text-amber-950"
       : "text-slate-400 group-hover:text-blue-600";
 
+    const isOpening = delayedOpeningCode === module.code;
+    const modulePath = `/module/${module.code}`;
+
     return (
       <button
         key={module.code}
         type="button"
-        onClick={() => navigate(`/module/${module.code}`)}
-        className={`group relative flex min-h-[76px] items-center gap-3 overflow-hidden rounded-xl p-3.5 pl-9 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3.5 sm:pl-10 ${cardSurface}`}
+        onPointerEnter={() => prefetchRoute(modulePath)}
+        onTouchStart={() => prefetchRoute(modulePath)}
+        onFocus={() => prefetchRoute(modulePath)}
+        onClick={() => {
+          prefetchRoute(modulePath);
+          const timer = window.setTimeout(() => {
+            setDelayedOpeningCode(module.code);
+          }, 200);
+          navigate(modulePath);
+          window.setTimeout(() => window.clearTimeout(timer), 3000);
+        }}
+        className={`group relative flex min-h-[76px] items-center gap-3 overflow-hidden rounded-xl p-3.5 text-right transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3.5 ${
+          showSubscribersFreeRibbon
+            ? "pl-11 sm:pl-12"
+            : hasCornerRibbon
+            ? "pl-9 sm:pl-10"
+            : ""
+        } ${cardSurface}`}
       >
+        {showSubscribersFreeRibbon && (
+          <span
+            aria-label="مجاني للمشتركين"
+            className="pointer-events-none absolute top-[18px] -left-[35px] z-10 flex w-[136px] -rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-violet-600 via-fuchsia-500 to-pink-500 py-[3px] text-[8.5px] font-black text-white shadow-sm whitespace-nowrap"
+          >
+            <Gift size={9.5} className="shrink-0" />
+            <span>مجاني للمشتركين</span>
+          </span>
+        )}
         {showTryFreeRibbon && (
           <span
             aria-label="جرّب مجاناً"
-            className="pointer-events-none absolute top-[13px] -left-[30px] z-10 flex w-[114px] -rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-500 py-[3px] text-[9.5px] font-black text-white shadow-sm"
+            className="pointer-events-none absolute top-[13px] -left-[30px] z-10 flex w-[114px] -rotate-45 items-center justify-center gap-1 bg-gradient-to-r from-rose-600 via-pink-500 to-amber-500 py-[3px] text-[9.5px] font-black text-white shadow-sm whitespace-nowrap"
           >
             <Gift size={10} className="shrink-0" />
             <span>جرّب مجاناً</span>
@@ -280,14 +319,6 @@ export default function Modules() {
                 قريباً
               </span>
             )}
-            {!priceDetails && module.freeForSubscribers && !isUnlocked && (
-              <>
-                <span className="text-amber-400" aria-hidden="true">
-                  ·
-                </span>
-                <span className="text-emerald-800">مجاني للمشتركين</span>
-              </>
-            )}
             {isUnlocked && (
               <>
                 <span className="text-emerald-400" aria-hidden="true">
@@ -307,7 +338,7 @@ export default function Modules() {
 
           {priceDetails && !isUnlocked && (
             <div
-              className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+              className={`mt-2.5 flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto rounded-lg border px-2.5 py-1.5 whitespace-nowrap ${
                 isGreenModule
                   ? "border-emerald-300/80 bg-white/85"
                   : isExtra
@@ -315,9 +346,9 @@ export default function Modules() {
                   : "border-blue-100 bg-blue-50/55"
               }`}
             >
-              <div className="flex items-baseline gap-2">
+              <div className="flex shrink-0 items-baseline gap-1.5">
                 <span
-                  className={`inline-flex items-center gap-1 font-mono-num text-xs font-black sm:text-sm ${
+                  className={`inline-flex items-center gap-1 font-mono-num text-[11px] font-black sm:text-sm ${
                     isGreenModule
                       ? "text-emerald-800"
                       : isExtra
@@ -325,18 +356,18 @@ export default function Modules() {
                       : "text-blue-700"
                   }`}
                 >
-                  <Tag size={12} className="shrink-0 opacity-80" />
+                  <Tag size={11} className="shrink-0 opacity-80 sm:h-3 sm:w-3" />
                   <span>{priceDetails.currentLabel}</span>
                 </span>
                 {priceDetails.originalLabel && (
-                  <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                  <span className="font-mono-num text-[10px] font-bold text-slate-400 line-through decoration-rose-400/80 sm:text-[11px]">
                     {priceDetails.originalLabel}
                   </span>
                 )}
               </div>
               {!priceDetails.isFree && (
                 <span
-                  className={`text-[11px] font-extrabold ${
+                  className={`shrink-0 text-[10px] font-extrabold sm:text-[11px] ${
                     isGreenModule
                       ? "text-emerald-700"
                       : isExtra
@@ -351,10 +382,14 @@ export default function Modules() {
           )}
         </div>
 
-        <ArrowLeft
-          size={16}
-          className={`shrink-0 transition-transform group-hover:-translate-x-0.5 ${arrowColor}`}
-        />
+        {isOpening ? (
+          <Loader2 size={16} className={`shrink-0 animate-spin ${arrowColor}`} />
+        ) : (
+          <ArrowLeft
+            size={16}
+            className={`shrink-0 transition-transform group-hover:-translate-x-0.5 ${arrowColor}`}
+          />
+        )}
       </button>
     );
   };

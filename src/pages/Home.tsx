@@ -12,6 +12,7 @@ import {
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import homeHeroImage from "../assets/images/homeimage.jpeg";
+import { prefetchRoute, warmStudentRoutes } from "../lib/routePrefetch";
 import { fetchAllStudentProgress } from "../lib/supabase";
 
 interface StudyStep {
@@ -72,6 +73,10 @@ export default function Home() {
 
   useEffect(() => {
     let mounted = true;
+    const prefetchTimer = window.setTimeout(() => {
+      warmStudentRoutes();
+    }, 250);
+
     fetchAllStudentProgress().then((progressResult) => {
       if (!mounted) return;
       const nextHasProgress =
@@ -88,6 +93,7 @@ export default function Home() {
     });
     return () => {
       mounted = false;
+      window.clearTimeout(prefetchTimer);
     };
   }, []);
 
@@ -106,6 +112,9 @@ export default function Home() {
               </div>
               <Link
                 to="/dashboard"
+                onPointerEnter={() => prefetchRoute("/dashboard")}
+                onTouchStart={() => prefetchRoute("/dashboard")}
+                onFocus={() => prefetchRoute("/dashboard")}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
               >
                 متابعة التعلم
@@ -151,6 +160,9 @@ export default function Home() {
                 >
                   <Link
                     to="/modules"
+                    onPointerEnter={() => prefetchRoute("/modules")}
+                    onTouchStart={() => prefetchRoute("/modules")}
+                    onFocus={() => prefetchRoute("/modules")}
                     className="group inline-flex min-h-[56px] w-full max-w-[260px] items-center justify-center gap-3 rounded-2xl bg-blue-600 px-10 py-3.5 text-lg font-black text-white shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg active:scale-[0.98] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
                   >
                     <span>ابدأ</span>

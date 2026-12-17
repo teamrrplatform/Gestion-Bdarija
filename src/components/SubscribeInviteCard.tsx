@@ -71,22 +71,22 @@ export default function SubscribeInviteCard({
               تواصل معانا عبر واتساب، وغادي نرشدوك للخطوات المناسبة لمتابعة جميع دروس الوحدة.
             </p>
             {displayPriceDetails && (
-              <div className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-emerald-200 bg-white/85 px-3 py-1.5 text-xs">
-                <span className="font-bold text-slate-700">
+              <div className="inline-flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-lg border border-emerald-200 bg-white/90 px-2.5 py-1.5 text-[11px] whitespace-nowrap sm:gap-2.5 sm:px-3 sm:text-xs">
+                <span className="shrink-0 font-bold text-slate-700">
                   {modulePriceDetails ? "ثمن الموديل:" : "الثمن:"}
                 </span>
-                <span className="font-mono-num font-black text-emerald-700">
+                <span className="shrink-0 font-mono-num font-black text-emerald-700">
                   {displayPriceDetails.currentLabel}
                 </span>
                 {displayPriceDetails.originalLabel && (
-                  <span className="font-mono-num text-[11px] font-bold text-slate-400 line-through decoration-rose-400/80">
+                  <span className="shrink-0 font-mono-num text-[10px] font-bold text-slate-400 line-through decoration-rose-400/80 sm:text-[11px]">
                     {displayPriceDetails.originalLabel}
                   </span>
                 )}
                 {!displayPriceDetails.isFree && (
                   <>
-                    <span aria-hidden="true" className="text-slate-300">·</span>
-                    <span className="font-extrabold text-emerald-800">
+                    <span aria-hidden="true" className="shrink-0 text-slate-300">·</span>
+                    <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800 sm:text-xs">
                       أداء مرة واحدة
                     </span>
                   </>

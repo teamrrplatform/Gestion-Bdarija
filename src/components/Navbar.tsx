@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { isPaidSubscriptionActive } from "../lib/accessControl";
+import { prefetchRoute } from "../lib/routePrefetch";
 import {
   fetchCurrentUserProfile,
   getAuthenticatedUser,
@@ -165,6 +166,9 @@ export default function Navbar() {
             </Link>
             <Link
               to="/modules"
+              onPointerEnter={() => prefetchRoute("/modules")}
+              onTouchStart={() => prefetchRoute("/modules")}
+              onFocus={() => prefetchRoute("/modules")}
               className={`whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
                 isModules
                   ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
@@ -176,6 +180,9 @@ export default function Navbar() {
             {isSignedIn && (
               <Link
                 to="/dashboard"
+                onPointerEnter={() => prefetchRoute("/dashboard")}
+                onTouchStart={() => prefetchRoute("/dashboard")}
+                onFocus={() => prefetchRoute("/dashboard")}
                 className={`whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
                   isDashboard
                     ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
@@ -188,6 +195,9 @@ export default function Navbar() {
             {isAdmin && (
               <Link
                 to="/admin/users"
+                onPointerEnter={() => prefetchRoute("/admin/users")}
+                onTouchStart={() => prefetchRoute("/admin/users")}
+                onFocus={() => prefetchRoute("/admin/users")}
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors hover:text-blue-600 ${
                   isAdminRoute
                     ? "font-extrabold text-blue-600 underline decoration-blue-500 decoration-2 underline-offset-8"
@@ -205,6 +215,9 @@ export default function Navbar() {
             {isSubscribed ? (
               <Link
                 to="/dashboard"
+                onPointerEnter={() => prefetchRoute("/dashboard")}
+                onTouchStart={() => prefetchRoute("/dashboard")}
+                onFocus={() => prefetchRoute("/dashboard")}
                 className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-4 sm:text-sm"
               >
                 <UserCheck size={15} />

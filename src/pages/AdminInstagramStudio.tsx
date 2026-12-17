@@ -49,6 +49,7 @@ import {
 } from "../lib/instagramCanvas";
 import {
   fetchCurrentUserProfile,
+  getValidatedSession,
   isSupabaseConfigured,
   supabase,
 } from "../lib/supabase";
@@ -685,17 +686,10 @@ export default function AdminInstagramStudio() {
       return;
     }
 
-    client.auth.getSession().then(async ({ data }) => {
-      if (data.session) {
-        const { error } = await client.auth.getUser();
-        if (error) {
-          await client.auth.signOut({ scope: "local" });
-          setSession(null);
-          setAuthChecked(true);
-          return;
-        }
-      }
-      setSession(data.session ?? null);
+    let cancelled = false;
+    void getValidatedSession().then((validSession) => {
+      if (cancelled) return;
+      setSession(validSession);
       setAuthChecked(true);
       void loadAdminProfile();
     });
@@ -709,6 +703,7 @@ export default function AdminInstagramStudio() {
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);

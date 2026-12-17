@@ -1,4 +1,9 @@
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import {
+  createClient,
+  type Session,
+  type SupabaseClient,
+  type User,
+} from "@supabase/supabase-js";
 import {
   LESSONS_CATALOG,
   MODULES_CATALOG,
@@ -37,7 +42,13 @@ const supabaseAnonKey = rawSupabaseKey?.trim();
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabaseAnonKey!)
+  ? createClient(supabaseUrl!, supabaseAnonKey!, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    })
   : null;
 
 interface CacheEntry<T> {
@@ -78,6 +89,11 @@ let inflightSettingsPromise: Promise<{
 
 let cachedLessonCountsEntry: CacheEntry<Record<string, number>> | null = null;
 let inflightLessonCountsPromise: Promise<Record<string, number>> | null = null;
+let inflightRefreshPromise: Promise<{
+  session: Session | null;
+  refreshed: boolean;
+  fatalError: boolean;
+}> | null = null;
 
 export function invalidateUserCaches(): void {
   cachedUserEntry = null;
@@ -138,13 +154,138 @@ function isJwtAuthError(error: { code?: string; message?: string } | null | unde
   );
 }
 
+function isFatalInvalidSessionError(
+  error: { code?: string; message?: string; status?: number; name?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const name = (error.name ?? "").toLowerCase();
+  const code = (error.code ?? "").toLowerCase();
+  const msg = (error.message ?? "").toLowerCase();
+  const status = typeof error.status === "number" ? error.status : undefined;
+
+  if (
+    name.includes("retryable") ||
+    status === 0 ||
+    status === 429 ||
+    (status !== undefined && status >= 500) ||
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed") ||
+    msg.includes("load failed") ||
+    msg.includes("aborted") ||
+    msg.includes("timeout")
+  ) {
+    return false;
+  }
+
+  if (
+    code === "refresh_token_not_found" ||
+    code === "refresh_token_already_used" ||
+    code === "invalid_refresh_token" ||
+    code === "invalid_grant" ||
+    code === "session_not_found" ||
+    code === "session_expired" ||
+    code === "user_not_found" ||
+    code === "user_banned" ||
+    code === "bad_jwt"
+  ) {
+    return true;
+  }
+
+  return (
+    msg.includes("invalid refresh token") ||
+    msg.includes("refresh token not found") ||
+    msg.includes("refresh_token_already_used") ||
+    msg.includes("already used") ||
+    msg.includes("invalid grant") ||
+    msg.includes("session from session_id claim in jwt does not exist") ||
+    msg.includes("user from sub claim in jwt does not exist") ||
+    msg.includes("user is banned")
+  );
+}
+
 async function clearStaleLocalSession(): Promise<void> {
   invalidateUserCaches();
+  inflightRefreshPromise = null;
   if (!supabase) return;
   try {
     await supabase.auth.signOut({ scope: "local" });
   } catch {
     // Ignore cleanup errors
+  }
+}
+
+export async function refreshSessionSafely(): Promise<{
+  session: Session | null;
+  refreshed: boolean;
+  fatalError: boolean;
+}> {
+  if (!supabase) {
+    return { session: null, refreshed: false, fatalError: false };
+  }
+  if (inflightRefreshPromise) {
+    return inflightRefreshPromise;
+  }
+
+  inflightRefreshPromise = (async () => {
+    try {
+      const { data: currentData } = await supabase.auth.getSession();
+      const currentSession = currentData.session;
+      if (!currentSession) {
+        return { session: null, refreshed: false, fatalError: false };
+      }
+
+      const { data, error } = await supabase.auth.refreshSession();
+      if (data.session) {
+        cachedUserEntry = {
+          value: data.session.user,
+          expiresAt: Date.now() + CACHE_TTL_AUTH_MS,
+        };
+        return { session: data.session, refreshed: true, fatalError: false };
+      }
+
+      if (isFatalInvalidSessionError(error)) {
+        await clearStaleLocalSession();
+        return { session: null, refreshed: false, fatalError: true };
+      }
+
+      // Transient network or rate-limit failure: preserve existing local session
+      return { session: currentSession, refreshed: false, fatalError: false };
+    } catch {
+      try {
+        const { data: fallback } = await supabase.auth.getSession();
+        return {
+          session: fallback.session ?? null,
+          refreshed: false,
+          fatalError: false,
+        };
+      } catch {
+        return { session: null, refreshed: false, fatalError: false };
+      }
+    } finally {
+      inflightRefreshPromise = null;
+    }
+  })();
+
+  return inflightRefreshPromise;
+}
+
+export async function getValidatedSession(): Promise<Session | null> {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const session = data.session;
+    if (!session) return null;
+
+    const expiresAtMs = (session.expires_at ?? 0) * 1000;
+    if (expiresAtMs > 0 && expiresAtMs <= Date.now() + 90_000) {
+      const refreshRes = await refreshSessionSafely();
+      return refreshRes.session;
+    }
+
+    return session;
+  } catch {
+    return null;
   }
 }
 
@@ -169,13 +310,15 @@ export async function fetchModules(): Promise<ModuleRow[]> {
       .order("id", { ascending: true });
 
     if (isJwtAuthError(error)) {
-      await clearStaleLocalSession();
-      const retry = await supabase
-        .from("modules")
-        .select("*")
-        .order("id", { ascending: true });
-      data = retry.data;
-      error = retry.error;
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed || refreshRes.fatalError || !refreshRes.session) {
+        const retry = await supabase
+          .from("modules")
+          .select("*")
+          .order("id", { ascending: true });
+        data = retry.data;
+        error = retry.error;
+      }
     }
 
     if (error || !data || data.length === 0) {
@@ -741,13 +884,15 @@ export async function fetchAllAdminLessons(): Promise<{
     }
 
     if (isJwtAuthError(error)) {
-      await clearStaleLocalSession();
-      const retry = await supabase
-        .from("lessons")
-        .select("id, module_code, title, is_published, access_level, created_at, content")
-        .order("created_at", { ascending: false });
-      data = retry.data;
-      error = retry.error;
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("lessons")
+          .select("id, module_code, title, is_published, access_level, created_at, content")
+          .order("created_at", { ascending: false });
+        data = retry.data;
+        error = retry.error;
+      }
     }
 
     if (error) {
@@ -1274,19 +1419,10 @@ export async function getAuthenticatedUser() {
 
   inflightUserPromise = (async () => {
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData.session) {
-        cachedUserEntry = { value: null, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
-        return null;
-      }
-
-      const { data, error } = await supabase.auth.getUser();
-      if (error || !data.user) {
-        await clearStaleLocalSession();
-        return null;
-      }
-      cachedUserEntry = { value: data.user, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
-      return data.user;
+      const session = await getValidatedSession();
+      const user = session?.user ?? null;
+      cachedUserEntry = { value: user, expiresAt: Date.now() + CACHE_TTL_AUTH_MS };
+      return user;
     } catch {
       return null;
     } finally {
@@ -1313,7 +1449,7 @@ export async function fetchAllStudentProgress(): Promise<{
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("student_progress")
       .select(
         "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
@@ -1321,11 +1457,24 @@ export async function fetchAllStudentProgress(): Promise<{
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
 
-    if (error) {
-      if (isJwtAuthError(error)) {
-        await clearStaleLocalSession();
+    if (error && isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("student_progress")
+          .select(
+            "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+          )
+          .eq("user_id", refreshRes.session.user.id)
+          .order("updated_at", { ascending: false });
+        data = retry.data;
+        error = retry.error;
+      } else if (refreshRes.fatalError || !refreshRes.session) {
         return { records: [], authenticated: false };
       }
+    }
+
+    if (error) {
       return {
         records: [],
         authenticated: true,
@@ -1371,7 +1520,7 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("student_progress")
       .select(
         "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
@@ -1379,11 +1528,24 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
       .eq("user_id", user.id)
       .eq("module_code", moduleCode);
 
-    if (error) {
-      if (isJwtAuthError(error)) {
-        await clearStaleLocalSession();
+    if (error && isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("student_progress")
+          .select(
+            "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+          )
+          .eq("user_id", refreshRes.session.user.id)
+          .eq("module_code", moduleCode);
+        data = retry.data;
+        error = retry.error;
+      } else if (refreshRes.fatalError || !refreshRes.session) {
         return { records: [], authenticated: false };
       }
+    }
+
+    if (error) {
       return { records: [], authenticated: true };
     }
 
@@ -1422,7 +1584,7 @@ export async function fetchLessonProgress(lessonId: string): Promise<{
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("student_progress")
       .select(
         "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
@@ -1431,11 +1593,25 @@ export async function fetchLessonProgress(lessonId: string): Promise<{
       .eq("lesson_id", lessonId)
       .maybeSingle();
 
-    if (error) {
-      if (isJwtAuthError(error)) {
-        await clearStaleLocalSession();
+    if (error && isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("student_progress")
+          .select(
+            "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+          )
+          .eq("user_id", refreshRes.session.user.id)
+          .eq("lesson_id", lessonId)
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      } else if (refreshRes.fatalError || !refreshRes.session) {
         return { record: null, authenticated: false };
       }
+    }
+
+    if (error) {
       return {
         record: null,
         authenticated: true,
@@ -1485,7 +1661,7 @@ export async function upsertLessonProgress(
   }
 
   try {
-    const { error } = await supabase.from("student_progress").upsert(
+    let { error } = await supabase.from("student_progress").upsert(
       {
         user_id: user.id,
         lesson_id: payload.lesson_id,
@@ -1500,11 +1676,30 @@ export async function upsertLessonProgress(
       { onConflict: "user_id,lesson_id" }
     );
 
-    if (error) {
-      if (isJwtAuthError(error)) {
-        await clearStaleLocalSession();
+    if (error && isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase.from("student_progress").upsert(
+          {
+            user_id: refreshRes.session.user.id,
+            lesson_id: payload.lesson_id,
+            module_code: payload.module_code,
+            current_node_idx: payload.current_node_idx,
+            score: payload.score,
+            completed: payload.completed,
+            pinned_messages: payload.pinned_messages,
+            chat_history: payload.chat_history,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,lesson_id" }
+        );
+        error = retry.error;
+      } else if (refreshRes.fatalError || !refreshRes.session) {
         return { ok: false, authenticated: false };
       }
+    }
+
+    if (error) {
       return {
         ok: false,
         authenticated: true,
@@ -1643,11 +1838,24 @@ export async function fetchCurrentUserProfile(): Promise<{
     }
 
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("student_profiles")
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
+
+      if (error && isJwtAuthError(error)) {
+        const refreshRes = await refreshSessionSafely();
+        if (refreshRes.refreshed && refreshRes.session) {
+          const retry = await supabase
+            .from("student_profiles")
+            .select("*")
+            .eq("id", refreshRes.session.user.id)
+            .maybeSingle();
+          data = retry.data;
+          error = retry.error;
+        }
+      }
 
       if (error) {
         if (isMissingTableError(error)) {
@@ -1944,6 +2152,7 @@ export async function updateStudentProfileAdmin(
         .single();
 
       if (!retry.error && retry.data) {
+        invalidateUserCaches();
         return { profile: mapStudentProfile(retry.data) };
       }
       return { error: retry.error?.message ?? "تعذر تحديث بيانات المشترك." };
@@ -1956,6 +2165,7 @@ export async function updateStudentProfileAdmin(
     return { error: "تعذر تحديث بيانات المشترك." };
   }
 
+  invalidateUserCaches();
   return { profile: mapStudentProfile(data) };
 }
 

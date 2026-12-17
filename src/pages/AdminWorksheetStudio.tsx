@@ -54,6 +54,7 @@ import {
 import {
   fetchAllAdminLessons,
   fetchCurrentUserProfile,
+  getValidatedSession,
   isSupabaseConfigured,
   supabase,
   type AdminLessonRecord,
@@ -425,17 +426,10 @@ export default function AdminWorksheetStudio() {
       return;
     }
 
-    client.auth.getSession().then(async ({ data }) => {
-      if (data.session) {
-        const { error } = await client.auth.getUser();
-        if (error) {
-          await client.auth.signOut({ scope: "local" });
-          setSession(null);
-          setAuthChecked(true);
-          return;
-        }
-      }
-      setSession(data.session ?? null);
+    let cancelled = false;
+    void getValidatedSession().then((validSession) => {
+      if (cancelled) return;
+      setSession(validSession);
       setAuthChecked(true);
       void loadAdminState();
     });
@@ -449,6 +443,7 @@ export default function AdminWorksheetStudio() {
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);

@@ -12,12 +12,12 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  Loader2,
   Maximize2,
   MessageCircle,
   RotateCcw,
   Send,
   Sparkles,
-  Volume2,
   X,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -204,24 +204,6 @@ export default function LessonPrototype() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxImage]);
-
-  const handleSpeakFrenchText = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const cleanText = text.trim();
-    if (!cleanText) return;
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((voice) => voice.lang.toLowerCase().startsWith("fr")) ??
-      voices.find((voice) => voice.lang.toLowerCase().includes("fr"));
-
-    if (preferredVoice) utterance.voice = preferredVoice;
-    utterance.lang = "fr-FR";
-    utterance.rate = 0.96;
-    window.speechSynthesis.speak(utterance);
-  };
 
   const resolveNextNodeIndex = (fallbackIndex: number, selectedChoice?: ChatChoice) => {
     if (selectedChoice?.nextNodeId) {
@@ -852,37 +834,32 @@ export default function LessonPrototype() {
 
     if (isError && content.important) {
       return (
-        <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm font-semibold text-red-800">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-600" />
-          <div>
-            <p className="text-xs font-extrabold text-red-700">توضيح وتوجيه</p>
-            <p className="mt-0.5 leading-6">{content.important}</p>
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-center text-sm font-semibold text-red-800">
+          <div className="inline-flex items-center justify-center gap-1.5 text-xs font-extrabold text-red-700">
+            <AlertTriangle size={16} className="shrink-0 text-red-600" />
+            <span>توضيح وتوجيه</span>
           </div>
+          <p dir="auto" className="mt-1 text-center leading-6">
+            {content.important}
+          </p>
         </div>
       );
     }
 
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 text-center">
         {content.fr && (
-          <div className="flex items-start justify-between gap-2 rounded-xl border border-blue-100 bg-white px-3.5 py-2.5">
-            <p dir="ltr" className="text-left text-sm font-bold leading-6 text-blue-900">
+          <div className="rounded-xl border border-blue-100 bg-white px-3.5 py-2.5 text-center">
+            <p dir="auto" className="text-center text-sm font-bold leading-6 text-blue-900">
               {content.fr}
             </p>
-            <button
-              type="button"
-              onClick={() => handleSpeakFrenchText(content.fr!)}
-              title="استمع للنطق بالفرنسية"
-              aria-label="نطق الجملة الفرنسية"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700"
-            >
-              <Volume2 size={15} />
-            </button>
           </div>
         )}
 
         {content.darija && (
-          <p className="text-sm leading-7 text-slate-800">{content.darija}</p>
+          <p dir="auto" className="text-center text-sm leading-7 text-slate-800">
+            {content.darija}
+          </p>
         )}
 
         {content.imageUrl && (() => {
@@ -954,7 +931,10 @@ export default function LessonPrototype() {
                 </div>
               )}
               {content.imageCaption && (
-                <p className="border-t border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold leading-5 text-slate-600">
+                <p
+                  dir="auto"
+                  className="border-t border-slate-200 bg-white px-3.5 py-2.5 text-center text-xs font-semibold leading-5 text-slate-600"
+                >
                   {content.imageCaption}
                 </p>
               )}
@@ -963,9 +943,9 @@ export default function LessonPrototype() {
         })()}
 
         {content.formula && (
-          <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+          <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-center">
             {content.formula.title && (
-              <p className="text-xs font-extrabold text-blue-900">
+              <p dir="auto" className="text-center text-xs font-extrabold text-blue-900">
                 {content.formula.title}
               </p>
             )}
@@ -976,7 +956,7 @@ export default function LessonPrototype() {
               {content.formula.equation}
             </p>
             {content.formula.note_darija && (
-              <p className="mt-2 text-xs leading-6 text-slate-700">
+              <p dir="auto" className="mt-2 text-center text-xs leading-6 text-slate-700">
                 {content.formula.note_darija}
               </p>
             )}
@@ -984,8 +964,8 @@ export default function LessonPrototype() {
         )}
 
         {content.vocab && (
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-500">
+          <div className="space-y-2 text-center">
+            <p className="text-center text-xs font-bold text-slate-500">
               مصطلحات أساسية (اضغط على البطاقة لكشف الشرح):
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -999,23 +979,31 @@ export default function LessonPrototype() {
                     onClick={() =>
                       setFlippedVocab((prev) => ({ ...prev, [key]: !prev[key] }))
                     }
-                    className={`min-h-[56px] rounded-xl border p-3.5 text-right transition-colors ${
+                    className={`min-h-[56px] rounded-xl border p-3.5 text-center transition-colors ${
                       isFlipped
                         ? "border-emerald-300 bg-emerald-50"
                         : "border-blue-100 bg-white hover:border-emerald-300"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span dir="ltr" className="min-w-0 break-words text-sm font-extrabold text-blue-900">
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <span
+                        dir="auto"
+                        className="min-w-0 break-words text-center text-sm font-extrabold text-blue-900"
+                      >
                         {item.fr}
                       </span>
-                      <span className="shrink-0 text-[11px] font-bold text-emerald-700">
+                      <span className="text-[11px] font-bold text-emerald-700">
                         {isFlipped ? "إخفاء" : "الشرح"}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs font-bold text-slate-800">{item.ar}</p>
+                    <p dir="auto" className="mt-1 text-center text-xs font-bold text-slate-800">
+                      {item.ar}
+                    </p>
                     {isFlipped && item.hint && (
-                      <p className="mt-1.5 border-t border-emerald-200/70 pt-1.5 text-xs leading-5 text-slate-600">
+                      <p
+                        dir="auto"
+                        className="mt-1.5 border-t border-emerald-200/70 pt-1.5 text-center text-xs leading-5 text-slate-600"
+                      >
                         {item.hint}
                       </p>
                     )}
@@ -1027,33 +1015,27 @@ export default function LessonPrototype() {
         )}
 
         {content.comparison && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 text-center sm:grid-cols-2">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-              <p className="text-xs font-extrabold text-emerald-800">
+              <p dir="auto" className="text-center text-xs font-extrabold text-emerald-800">
                 {content.comparison.leftTitle}
               </p>
-              <ul className="mt-2 space-y-1.5 text-xs leading-6 text-slate-700">
+              <ul className="mt-2 space-y-1.5 text-center text-xs leading-6 text-slate-700">
                 {content.comparison.leftItems.map((item, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-emerald-600" aria-hidden="true">
-                      •
-                    </span>
-                    <span>{item}</span>
+                  <li key={i} dir="auto" className="text-center">
+                    {item}
                   </li>
                 ))}
               </ul>
             </div>
             <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5">
-              <p className="text-xs font-extrabold text-blue-900">
+              <p dir="auto" className="text-center text-xs font-extrabold text-blue-900">
                 {content.comparison.rightTitle}
               </p>
-              <ul className="mt-2 space-y-1.5 text-xs leading-6 text-slate-700">
+              <ul className="mt-2 space-y-1.5 text-center text-xs leading-6 text-slate-700">
                 {content.comparison.rightItems.map((item, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-blue-700" aria-hidden="true">
-                      •
-                    </span>
-                    <span>{item}</span>
+                  <li key={i} dir="auto" className="text-center">
+                    {item}
                   </li>
                 ))}
               </ul>
@@ -1066,19 +1048,22 @@ export default function LessonPrototype() {
           return (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               {content.table.title && (
-                <div className="border-b border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-extrabold text-slate-800">
+                <div
+                  dir="auto"
+                  className="border-b border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-xs font-extrabold text-slate-800"
+                >
                   {content.table.title}
                 </div>
               )}
 
               {isWideTable && (
-                <div dir="ltr" className="divide-y divide-slate-200 sm:hidden">
+                <div className="divide-y divide-slate-200 sm:hidden">
                   {content.table.rows.map((row, rowIdx) => {
                     const isTotalRow = rowIdx === content.table!.rows.length - 1;
                     return (
                       <div
                         key={rowIdx}
-                        className={`space-y-1.5 p-3 text-xs ${
+                        className={`space-y-1.5 p-3 text-center text-xs ${
                           isTotalRow ? "bg-emerald-50/80 text-emerald-950" : "bg-white text-slate-700"
                         }`}
                       >
@@ -1088,11 +1073,14 @@ export default function LessonPrototype() {
                           return (
                             <div
                               key={colIdx}
-                              className="flex items-start justify-between gap-3 border-b border-slate-100/80 pb-1 last:border-b-0 last:pb-0"
+                              className="flex flex-col items-center gap-0.5 border-b border-slate-100/80 pb-1 last:border-b-0 last:pb-0"
                             >
-                              <span className="shrink-0 font-bold text-slate-500">{header}</span>
+                              <span dir="auto" className="font-bold text-slate-500">
+                                {header}
+                              </span>
                               <span
-                                className={`min-w-0 break-words text-right tabular-nums ${
+                                dir="auto"
+                                className={`min-w-0 break-words text-center tabular-nums ${
                                   isTotalRow ? "font-extrabold text-emerald-950" : "font-semibold text-slate-800"
                                 }`}
                               >
@@ -1108,13 +1096,14 @@ export default function LessonPrototype() {
               )}
 
               <div className={`${isWideTable ? "hidden sm:block" : ""} overflow-x-auto`}>
-                <table dir="ltr" className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-center text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-slate-700">
                       {content.table.headers.map((header, i) => (
                         <th
                           key={i}
-                          className="border-b border-slate-200 px-3 py-2 font-bold"
+                          dir="auto"
+                          className="border-b border-slate-200 px-3 py-2 text-center font-bold"
                         >
                           {header}
                         </th>
@@ -1152,17 +1141,22 @@ export default function LessonPrototype() {
         })()}
 
         {content.steps && (
-          <div className="rounded-xl border border-blue-100 bg-white p-4">
-            <p className="text-xs font-extrabold text-slate-900">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-center">
+            <p dir="auto" className="text-center text-xs font-extrabold text-slate-900">
               {content.steps.title}
             </p>
-            <ol className="mt-2.5 space-y-2">
+            <ol className="mt-2.5 space-y-2.5">
               {content.steps.items.map((step, i) => (
-                <li key={i} className="flex items-start gap-2.5 text-xs leading-6 text-slate-700">
+                <li
+                  key={i}
+                  className="flex flex-col items-center gap-1 rounded-lg bg-slate-50/70 px-3 py-2 text-center text-xs leading-6 text-slate-700"
+                >
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-600 font-mono-num text-[11px] font-bold text-white">
                     {i + 1}
                   </span>
-                  <span>{step}</span>
+                  <span dir="auto" className="text-center">
+                    {step}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -1170,15 +1164,18 @@ export default function LessonPrototype() {
         )}
 
         {content.example && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-            <p className="text-xs font-extrabold text-emerald-900">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 text-center">
+            <p dir="auto" className="text-center text-xs font-extrabold text-emerald-900">
               {content.example.title}
             </p>
-            <p className="mt-1.5 text-xs leading-6 text-slate-700">
+            <p dir="auto" className="mt-1.5 text-center text-xs leading-6 text-slate-700">
               {content.example.scenario}
             </p>
             {content.example.solution && (
-              <p className="mt-2.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold leading-6 text-emerald-900">
+              <p
+                dir="auto"
+                className="mt-2.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-xs font-bold leading-6 text-emerald-900"
+              >
                 الحل: {content.example.solution}
               </p>
             )}
@@ -1186,22 +1183,26 @@ export default function LessonPrototype() {
         )}
 
         {content.important && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-            <Lightbulb size={17} className="mt-0.5 shrink-0 text-amber-600" />
-            <div>
-              <p className="font-extrabold">معلومة مهمة</p>
-              <p className="mt-0.5 leading-6">{content.important}</p>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-center text-xs text-amber-950">
+            <div className="inline-flex items-center justify-center gap-1.5 font-extrabold">
+              <Lightbulb size={16} className="shrink-0 text-amber-600" />
+              <span>معلومة مهمة</span>
             </div>
+            <p dir="auto" className="mt-1 text-center leading-6">
+              {content.important}
+            </p>
           </div>
         )}
 
         {content.trap && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-950">
-            <AlertTriangle size={17} className="mt-0.5 shrink-0 text-red-600" />
-            <div>
-              <p className="font-extrabold">انتبه فـ الامتحان</p>
-              <p className="mt-0.5 leading-6">{content.trap}</p>
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-center text-xs text-red-950">
+            <div className="inline-flex items-center justify-center gap-1.5 font-extrabold">
+              <AlertTriangle size={16} className="shrink-0 text-red-600" />
+              <span>انتبه فـ الامتحان</span>
             </div>
+            <p dir="auto" className="mt-1 text-center leading-6">
+              {content.trap}
+            </p>
           </div>
         )}
 
@@ -1212,9 +1213,9 @@ export default function LessonPrototype() {
           const allShown = visibleCount >= totalSteps;
 
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-3.5 sm:p-4">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <p className="min-w-0 text-xs font-extrabold text-slate-900">
+            <div className="rounded-xl border border-blue-100 bg-white p-3.5 text-center sm:p-4">
+              <div className="mb-2.5 flex flex-col items-center justify-center gap-2">
+                <p dir="auto" className="min-w-0 text-center text-xs font-extrabold text-slate-900">
                   {content.calculationMatrix.title}
                 </p>
                 {!allShown && (
@@ -1236,9 +1237,11 @@ export default function LessonPrototype() {
                 {content.calculationMatrix.steps.slice(0, visibleCount).map((s, i) => (
                   <div
                     key={i}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs"
+                    className="flex flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-center text-xs"
                   >
-                    <span className="text-slate-700">{s.label}</span>
+                    <span dir="auto" className="text-slate-700">
+                      {s.label}
+                    </span>
                     <span dir="ltr" className="font-mono-num font-bold text-slate-900">
                       {s.value}
                     </span>
@@ -1258,20 +1261,23 @@ export default function LessonPrototype() {
         })()}
 
         {content.matching && (
-          <div className="rounded-xl border border-blue-100 bg-white p-4">
-            <p className="mb-2.5 text-xs font-extrabold text-slate-900">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-center">
+            <p dir="auto" className="mb-2.5 text-center text-xs font-extrabold text-slate-900">
               {content.matching.title}
             </p>
             <div className="space-y-2">
               {content.matching.pairs.map((pair, i) => (
                 <div key={i} className="grid grid-cols-1 gap-1.5 text-xs min-[380px]:grid-cols-2 min-[380px]:gap-2">
                   <div
-                    dir="ltr"
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-bold text-blue-900 break-words"
+                    dir="auto"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-center font-bold text-blue-900 break-words"
                   >
                     {pair.left}
                   </div>
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-900 break-words">
+                  <div
+                    dir="auto"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-center font-semibold text-emerald-900 break-words"
+                  >
                     {pair.right}
                   </div>
                 </div>
@@ -1281,20 +1287,24 @@ export default function LessonPrototype() {
         )}
 
         {content.roleplay && (
-          <div className="rounded-xl border border-blue-100 bg-white p-4 text-xs">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-center text-xs">
             <p className="font-extrabold text-slate-900">تمثيل دور مهني</p>
-            <p className="mt-1 leading-6 text-slate-700">{content.roleplay.scenario}</p>
-            <p className="mt-2 font-bold text-emerald-800">
+            <p dir="auto" className="mt-1 text-center leading-6 text-slate-700">
+              {content.roleplay.scenario}
+            </p>
+            <p dir="auto" className="mt-2 text-center font-bold text-emerald-800">
               المطلوب: {content.roleplay.task}
             </p>
           </div>
         )}
 
         {content.analogy && (
-          <div className="rounded-xl border border-blue-100 bg-white p-4 text-xs">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-center text-xs">
             <p className="font-extrabold text-slate-900">تشبيه من الواقع</p>
-            <p className="mt-1 leading-6 text-slate-700">{content.analogy.realWorld}</p>
-            <p className="mt-2 font-bold text-blue-900">
+            <p dir="auto" className="mt-1 text-center leading-6 text-slate-700">
+              {content.analogy.realWorld}
+            </p>
+            <p dir="auto" className="mt-2 text-center font-bold text-blue-900">
               الرابط المحاسبي: {content.analogy.connection}
             </p>
           </div>
@@ -1306,11 +1316,11 @@ export default function LessonPrototype() {
           const isCorrect = selected === content.fillBlanks.correctAnswer;
 
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-4">
-              <p className="mb-2 text-xs font-extrabold text-slate-900">
+            <div className="rounded-xl border border-blue-100 bg-white p-4 text-center">
+              <p className="mb-2 text-center text-xs font-extrabold text-slate-900">
                 أكمل الفراغ بالكلمة المناسبة:
               </p>
-              <p className="rounded-lg bg-white p-3 text-xs leading-7 text-slate-800">
+              <p dir="auto" className="rounded-lg bg-white p-3 text-center text-xs leading-7 text-slate-800">
                 {content.fillBlanks.sentenceParts.map((part, idx) =>
                   part === "___" ? (
                     <span
@@ -1330,7 +1340,7 @@ export default function LessonPrototype() {
                   )
                 )}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {content.fillBlanks.options.map((opt) => {
                   const chosen = selected === opt;
                   return (
@@ -1358,7 +1368,8 @@ export default function LessonPrototype() {
               </div>
               {selected && (
                 <p
-                  className={`mt-2.5 text-xs font-bold ${
+                  dir="auto"
+                  className={`mt-2.5 text-center text-xs font-bold ${
                     isCorrect ? "text-emerald-700" : "text-red-700"
                   }`}
                 >
@@ -1375,14 +1386,14 @@ export default function LessonPrototype() {
           const revealKey = `${msgId}-reveal`;
           const isRevealed = Boolean(revealedCards[revealKey]);
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-3.5 sm:p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-extrabold leading-5 text-slate-900">
+            <div className="rounded-xl border border-blue-100 bg-white p-3.5 text-center sm:p-4">
+              <div className="flex flex-col items-center justify-center gap-2.5">
+                <div className="min-w-0">
+                  <p dir="auto" className="text-center text-xs font-extrabold leading-5 text-slate-900">
                     {content.revealCard.question}
                   </p>
                   {content.revealCard.hintMsg && !isRevealed && (
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p dir="auto" className="mt-1 text-center text-[11px] text-slate-500">
                       تلميح: {content.revealCard.hintMsg}
                     </p>
                   )}
@@ -1399,7 +1410,10 @@ export default function LessonPrototype() {
                 </button>
               </div>
               {isRevealed && (
-                <p className="mt-3 rounded-lg border border-emerald-200 bg-white p-3 text-xs leading-6 text-slate-800">
+                <p
+                  dir="auto"
+                  className="mt-3 rounded-lg border border-emerald-200 bg-white p-3 text-center text-xs leading-6 text-slate-800"
+                >
                   {content.revealCard.hiddenAnswer}
                 </p>
               )}
@@ -1408,24 +1422,26 @@ export default function LessonPrototype() {
         })()}
 
         {content.chatMockup && (
-          <div className="rounded-xl border border-blue-100 bg-white p-4">
-            <p className="mb-3 text-xs font-extrabold text-slate-900">
+          <div className="rounded-xl border border-blue-100 bg-white p-4 text-center">
+            <p dir="auto" className="mb-3 text-center text-xs font-extrabold text-slate-900">
               {content.chatMockup.title}
             </p>
             <div className="space-y-2">
               {content.chatMockup.messages.map((m, i) => (
                 <div
                   key={i}
-                  className={`max-w-[88%] rounded-xl px-3 py-2 text-xs ${
+                  className={`mx-auto max-w-[92%] rounded-xl px-3 py-2 text-center text-xs ${
                     m.sender === "owner"
-                      ? "mr-auto bg-emerald-600 text-white"
+                      ? "bg-emerald-600 text-white"
                       : "border border-slate-200 bg-white text-slate-800"
                   }`}
                 >
-                  <p className="leading-5">{m.text}</p>
+                  <p dir="auto" className="text-center leading-5">
+                    {m.text}
+                  </p>
                   {m.time && (
                     <p
-                      className={`mt-1 text-[10px] tabular-nums ${
+                      className={`mt-1 text-center text-[10px] tabular-nums ${
                         m.sender === "owner" ? "text-emerald-100" : "text-slate-400"
                       }`}
                     >
@@ -1447,12 +1463,12 @@ export default function LessonPrototype() {
             { id: "low", label: "نعاود نراجعو" },
           ];
           return (
-            <div className="rounded-xl border border-blue-100 bg-white p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
-                <HelpCircle size={15} className="text-emerald-700" />
-                <span>{content.confidenceCheck.question}</span>
+            <div className="rounded-xl border border-blue-100 bg-white p-4 text-center">
+              <div className="inline-flex items-center justify-center gap-2 text-xs font-extrabold text-slate-900">
+                <HelpCircle size={15} className="shrink-0 text-emerald-700" />
+                <span dir="auto">{content.confidenceCheck.question}</span>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {options.map((opt) => (
                   <button
                     key={opt.id}
@@ -1471,7 +1487,7 @@ export default function LessonPrototype() {
                 ))}
               </div>
               {vote && (
-                <p className="mt-2.5 text-xs font-semibold text-emerald-700">
+                <p className="mt-2.5 text-center text-xs font-semibold text-emerald-700">
                   {vote === "high"
                     ? "ممتاز! واصل بنفس الوتيرة."
                     : vote === "medium"
@@ -1543,7 +1559,11 @@ export default function LessonPrototype() {
                   onClick={() => void handleDownloadWorksheet()}
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
                 >
-                  <Download size={16} />
+                  {isDownloading ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Download size={16} />
+                  )}
                   {isDownloading ? "جاري تجهيز PDF..." : "تحميل ملخص الدرس PDF"}
                 </button>
                 {downloadError && (
@@ -1666,11 +1686,14 @@ export default function LessonPrototype() {
       <Navbar />
 
       {!authChecked || !isLessonLoaded ? (
-        <main className="flex flex-1 items-center justify-center px-4 py-10">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="h-9 w-9 animate-spin rounded-full border-3 border-slate-200 border-t-blue-600" />
-            <p className="text-xs font-bold text-slate-600">جاري تحميل الدرس...</p>
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
+          <div className="h-14 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <div className="flex-1 space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="h-5 w-48 animate-pulse rounded-lg bg-slate-100" />
+            <div className="h-24 w-11/12 animate-pulse rounded-2xl bg-slate-100/80" />
+            <div className="h-16 w-3/4 animate-pulse rounded-2xl bg-blue-50/70" />
           </div>
+          <div className="h-12 animate-pulse rounded-xl bg-blue-100/60" />
         </main>
       ) : accessDenied ? (
         <main className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
@@ -1808,8 +1831,10 @@ export default function LessonPrototype() {
               if (msg.sender === "student") {
                 return (
                   <div key={msg.id} className="animate-slide-up flex justify-end">
-                    <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-emerald-600 px-3.5 py-2.5 text-white shadow-xs sm:max-w-lg sm:px-4">
-                      <p className="break-words text-sm font-semibold leading-6">{msg.studentText}</p>
+                    <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-emerald-600 px-3.5 py-2.5 text-center text-white shadow-xs sm:max-w-lg sm:px-4">
+                      <p dir="auto" className="break-words text-center text-sm font-semibold leading-6">
+                        {msg.studentText}
+                      </p>
                     </div>
                   </div>
                 );
@@ -1870,7 +1895,11 @@ export default function LessonPrototype() {
                         onClick={() => void handleDownloadWorksheet()}
                         className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 sm:flex-initial whitespace-nowrap"
                       >
-                        <Download size={14} />
+                        {isDownloading ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Download size={14} />
+                        )}
                         {isDownloading ? "جاري التحميل..." : "ورقة PDF"}
                       </button>
                     )}

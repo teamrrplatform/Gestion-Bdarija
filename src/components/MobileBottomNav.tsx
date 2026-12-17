@@ -13,6 +13,7 @@ import {
   DEFAULT_PLATFORM_SETTINGS,
   type PlatformAccessSettings,
 } from "../lib/accessControl";
+import { prefetchRoute } from "../lib/routePrefetch";
 import { fetchPlatformAccessSettings } from "../lib/supabase";
 
 export default function MobileBottomNav() {
@@ -78,6 +79,8 @@ export default function MobileBottomNav() {
 
           <Link
             to="/modules"
+            onPointerEnter={() => prefetchRoute("/modules")}
+            onTouchStart={() => prefetchRoute("/modules")}
             className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
               isModules ? "text-blue-600" : "text-slate-500 hover:text-blue-600"
             }`}
@@ -88,6 +91,8 @@ export default function MobileBottomNav() {
 
           <Link
             to="/dashboard"
+            onPointerEnter={() => prefetchRoute("/dashboard")}
+            onTouchStart={() => prefetchRoute("/dashboard")}
             className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
               isDashboard ? "text-blue-600" : "text-slate-500 hover:text-blue-600"
             }`}

@@ -52,6 +52,7 @@ import {
   fetchAllAdminLessons,
   fetchCurrentUserProfile,
   fetchModules,
+  getValidatedSession,
   isSupabaseConfigured,
   seedBuiltInCurriculumToSupabase,
   supabase,
@@ -206,18 +207,10 @@ export default function AdminLessons() {
       return;
     }
 
-    client.auth.getSession().then(async ({ data }) => {
-      if (data.session) {
-        const { error } = await client.auth.getUser();
-        if (error) {
-          await client.auth.signOut({ scope: "local" });
-          setSession(null);
-          setAuthChecked(true);
-          void loadData();
-          return;
-        }
-      }
-      setSession(data.session ?? null);
+    let cancelled = false;
+    void getValidatedSession().then((validSession) => {
+      if (cancelled) return;
+      setSession(validSession);
       setAuthChecked(true);
       void loadData();
     });
@@ -231,6 +224,7 @@ export default function AdminLessons() {
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);
@@ -791,9 +785,10 @@ export default function AdminLessons() {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="h-10 w-full rounded-lg bg-blue-600 px-4 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
               >
-                {authLoading ? "جاري الدخول..." : "دخول المشرف"}
+                {authLoading && <RefreshCw size={15} className="animate-spin" />}
+                <span>{authLoading ? "جاري الدخول..." : "دخول المشرف"}</span>
               </button>
             </form>
           </section>
@@ -1141,6 +1136,9 @@ export default function AdminLessons() {
                       onClick={() => void handleSeedStarterLessons()}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-blue-900 hover:bg-blue-50 disabled:opacity-60"
                     >
+                      {busyLessonId === "seed" && (
+                        <RefreshCw size={14} className="animate-spin" />
+                      )}
                       {busyLessonId === "seed"
                         ? "جاري الاستيراد..."
                         : `استيراد الدروس المدمجة (${LESSONS_CATALOG.length} دروس) إلى Supabase`}
@@ -2226,7 +2224,11 @@ export default function AdminLessons() {
                 disabled={isSaving || !isSupabaseConfigured}
                 className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
               >
-                <Save size={15} />
+                {isSaving ? (
+                  <RefreshCw size={15} className="animate-spin" />
+                ) : (
+                  <Save size={15} />
+                )}
                 {isSaving
                   ? "جاري الحفظ..."
                   : editingLessonId

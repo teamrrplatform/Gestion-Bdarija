@@ -1,30 +1,48 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import Home from "./pages/Home";
 import MobileBottomNav from "./components/MobileBottomNav";
 import OfflineIndicator from "./components/OfflineIndicator";
 
-const Modules = lazy(() => import("./pages/Modules"));
-const ModuleLessons = lazy(() => import("./pages/ModuleLessons"));
-const LessonPrototype = lazy(() => import("./pages/LessonPrototype"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Subscribe = lazy(() => import("./pages/Subscribe"));
-const Login = lazy(() => import("./pages/Login"));
-const AdminLessons = lazy(() => import("./pages/AdminLessons"));
-const AdminUsers = lazy(() => import("./pages/AdminUsers"));
-const AdminInstagramStudio = lazy(() => import("./pages/AdminInstagramStudio"));
-const AdminWorksheetStudio = lazy(() => import("./pages/AdminWorksheetStudio"));
+import { routeLoaders } from "./lib/routePrefetch";
+
+const Modules = lazy(routeLoaders.modules);
+const ModuleLessons = lazy(routeLoaders.moduleLessons);
+const LessonPrototype = lazy(routeLoaders.lessonPrototype);
+const Dashboard = lazy(routeLoaders.dashboard);
+const Subscribe = lazy(routeLoaders.subscribe);
+const Login = lazy(routeLoaders.login);
+const AdminLessons = lazy(routeLoaders.adminLessons);
+const AdminUsers = lazy(routeLoaders.adminUsers);
+const AdminInstagramStudio = lazy(routeLoaders.adminStudio);
+const AdminWorksheetStudio = lazy(routeLoaders.adminWorksheet);
 
 function PageLoader() {
+  const [showSkeleton, setShowSkeleton] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setShowSkeleton(true);
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   return (
-    <div
-      dir="rtl"
-      className="flex min-h-[70vh] items-center justify-center bg-slate-50 px-4"
-    >
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-9 w-9 animate-spin rounded-full border-3 border-blue-200 border-t-blue-600" />
-        <p className="text-xs font-bold text-slate-500">جاري التحميل...</p>
+    <div dir="rtl" className="min-h-screen bg-slate-50">
+      <div className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-blue-100/70">
+        <div className="animate-top-progress h-full w-1/2 rounded-full bg-gradient-to-r from-blue-600 via-emerald-500 to-blue-600" />
       </div>
+      {showSkeleton && (
+        <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+          <div className="space-y-4">
+            <div className="h-6 w-44 animate-pulse rounded-lg bg-slate-200/70" />
+            <div className="h-24 animate-pulse rounded-2xl border border-slate-200/70 bg-white/80" />
+            <div className="h-24 animate-pulse rounded-2xl border border-slate-200/70 bg-white/60" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

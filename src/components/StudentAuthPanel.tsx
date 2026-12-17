@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   LogIn,
   Mail,
@@ -353,7 +354,11 @@ export default function StudentAuthPanel({
                 : "bg-blue-600 hover:bg-blue-700"
             }`}
           >
-            {mode === "reset" && <KeyRound size={15} />}
+            {loading ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : (
+              mode === "reset" && <KeyRound size={15} />
+            )}
             <span>
               {loading
                 ? "جاري التحقق..."

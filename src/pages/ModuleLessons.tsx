@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, ChevronLeft, Clock, Gift, Lock, Tag } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  Gift,
+  Loader2,
+  Lock,
+  Tag,
+} from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -15,6 +24,7 @@ import {
   type PlatformAccessSettings,
   type StudentProfileRecord,
 } from "../lib/accessControl";
+import { prefetchRoute, warmStudentRoutes } from "../lib/routePrefetch";
 import {
   fetchCurrentUserProfile,
   fetchModuleStudentProgress,
@@ -61,6 +71,8 @@ export default function ModuleLessons() {
     DEFAULT_PLATFORM_SETTINGS
   );
   const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [delayedOpeningLessonId, setDelayedOpeningLessonId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [lockedPreview, setLockedPreview] = useState<{
     lesson: LessonRow;
@@ -71,6 +83,8 @@ export default function ModuleLessons() {
     if (!moduleCode) return;
     if (showLoader) {
       setLoading(true);
+    } else {
+      setRetrying(true);
     }
     setError("");
     try {
@@ -96,13 +110,21 @@ export default function ModuleLessons() {
       setError("تعذر تحميل دروس هذا الموديل حالياً. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.");
     } finally {
       setLoading(false);
+      setRetrying(false);
     }
   };
 
   useEffect(() => {
     void loadData(true);
+    const prefetchTimer = window.setTimeout(() => {
+      warmStudentRoutes();
+    }, 250);
 
-    if (!supabase) return;
+    if (!supabase) {
+      return () => {
+        window.clearTimeout(prefetchTimer);
+      };
+    }
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
@@ -110,6 +132,7 @@ export default function ModuleLessons() {
       void loadData(false);
     });
     return () => {
+      window.clearTimeout(prefetchTimer);
       subscription.unsubscribe();
     };
   }, [moduleCode]);
@@ -220,23 +243,25 @@ export default function ModuleLessons() {
           )}
 
           {!isModuleUnlocked && priceDetails && (
-            <div className="mt-4 inline-flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 backdrop-blur-xs">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white/90">
-                <Tag size={13} className="text-amber-300" />
+            <div className="mt-4 inline-flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-amber-300/35 bg-slate-950/30 px-2.5 py-1.5 shadow-sm backdrop-blur-sm whitespace-nowrap sm:gap-2.5 sm:px-3.5 sm:py-2">
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-white/90 sm:text-xs">
+                <Tag size={12} className="shrink-0 text-amber-300 sm:h-[13px] sm:w-[13px]" />
                 <span>ثمن الموديل:</span>
               </span>
-              <span className="font-mono-num text-base font-black text-amber-300">
+              <span className="shrink-0 font-mono-num text-xs font-black text-amber-300 sm:text-base">
                 {priceDetails.currentLabel}
               </span>
               {priceDetails.originalLabel && (
-                <span className="font-mono-num text-xs font-bold text-white/60 line-through decoration-rose-300">
+                <span className="shrink-0 font-mono-num text-[10px] font-bold text-rose-200/75 line-through decoration-rose-400 sm:text-xs">
                   {priceDetails.originalLabel}
                 </span>
               )}
               {!priceDetails.isFree && (
                 <>
-                  <span aria-hidden="true" className="text-white/35">·</span>
-                  <span className="text-xs font-extrabold text-emerald-200">
+                  <span aria-hidden="true" className="shrink-0 text-white/35">
+                    ·
+                  </span>
+                  <span className="shrink-0 rounded-md border border-emerald-300/30 bg-emerald-400/15 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-200 sm:px-2 sm:text-xs">
                     أداء مرة واحدة
                   </span>
                 </>
@@ -251,10 +276,12 @@ export default function ModuleLessons() {
             <span>{error}</span>
             <button
               type="button"
-              onClick={() => void loadData()}
-              className="min-h-[40px] rounded-lg bg-red-600 px-3.5 py-1.5 text-xs text-white hover:bg-red-700 whitespace-nowrap"
+              disabled={retrying}
+              onClick={() => void loadData(false)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs text-white hover:bg-red-700 disabled:opacity-60 whitespace-nowrap"
             >
-              إعادة المحاولة
+              {retrying && <Loader2 size={13} className="animate-spin" />}
+              <span>{retrying ? "جاري المحاولة..." : "إعادة المحاولة"}</span>
             </button>
           </div>
         )}
@@ -347,17 +374,33 @@ export default function ModuleLessons() {
               );
 
               const isFreeLesson = lesson.access_level !== "paid" && !isLocked;
+              const isOpening = delayedOpeningLessonId === lesson.id;
+              const lessonPath = buildLessonPath(moduleCode || lesson.module_code, lesson);
 
               return (
                 <button
                   key={lesson.id}
                   type="button"
+                  onPointerEnter={() => {
+                    if (!isLocked) prefetchRoute(lessonPath);
+                  }}
+                  onTouchStart={() => {
+                    if (!isLocked) prefetchRoute(lessonPath);
+                  }}
+                  onFocus={() => {
+                    if (!isLocked) prefetchRoute(lessonPath);
+                  }}
                   onClick={() => {
                     if (isLocked) {
                       setLockedPreview({ lesson, reason: decision.reason });
                       return;
                     }
-                    navigate(buildLessonPath(moduleCode || lesson.module_code, lesson));
+                    prefetchRoute(lessonPath);
+                    const timer = window.setTimeout(() => {
+                      setDelayedOpeningLessonId(lesson.id);
+                    }, 200);
+                    navigate(lessonPath);
+                    window.setTimeout(() => window.clearTimeout(timer), 3000);
                   }}
                   className={`group relative flex w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border p-3.5 pl-11 text-right transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:gap-4 sm:p-5 sm:pl-14 ${
                     isLocked
@@ -427,10 +470,14 @@ export default function ModuleLessons() {
                         ? "متابعة"
                         : "ابدأ"}
                     </span>
-                    <ChevronLeft
-                      size={14}
-                      className="transition-transform group-hover:-translate-x-0.5 sm:h-4 sm:w-4"
-                    />
+                    {isOpening ? (
+                      <Loader2 size={14} className="animate-spin sm:h-4 sm:w-4" />
+                    ) : (
+                      <ChevronLeft
+                        size={14}
+                        className="transition-transform group-hover:-translate-x-0.5 sm:h-4 sm:w-4"
+                      />
+                    )}
                   </div>
                 </button>
               );

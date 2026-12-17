@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Database,
+  Download,
   FileText,
   Instagram,
   Layers,
@@ -17,6 +18,7 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
+  Receipt,
   RefreshCw,
   Save,
   Search,
@@ -30,6 +32,10 @@ import {
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { MODULES_CATALOG } from "../data/curriculum";
+import {
+  buildReceiptReference,
+  renderActivationReceiptToCanvas,
+} from "../lib/activationReceiptCanvas";
 import {
   ADMIN_SQL_SETUP_SCRIPT,
   DEFAULT_PLATFORM_SETTINGS,
@@ -48,6 +54,7 @@ import {
   fetchAllStudentProfiles,
   fetchCurrentUserProfile,
   fetchPlatformAccessSettings,
+  getValidatedSession,
   isSupabaseConfigured,
   supabase,
   updatePlatformAccessSettings,
@@ -110,6 +117,17 @@ export default function AdminUsers() {
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [expandedModulesUserId, setExpandedModulesUserId] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Official Activation Receipt Generator Modal State
+  const receiptCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [receiptTargetUser, setReceiptTargetUser] =
+    useState<StudentProfileRecord | null>(null);
+  const [receiptNumber, setReceiptNumber] = useState("");
+  const [receiptAmount, setReceiptAmount] = useState("");
+  const [receiptMethod, setReceiptMethod] = useState("");
+  const [receiptNote, setReceiptNote] = useState("");
+  const [receiptRendering, setReceiptRendering] = useState(false);
+  const [receiptCopiedImage, setReceiptCopiedImage] = useState(false);
 
   const [statusMessage, setStatusMessage] = useState<{
     type: "success" | "error";
@@ -182,18 +200,10 @@ export default function AdminUsers() {
       return;
     }
 
-    client.auth.getSession().then(async ({ data }) => {
-      if (data.session) {
-        const { error } = await client.auth.getUser();
-        if (error) {
-          await client.auth.signOut({ scope: "local" });
-          setSession(null);
-          setAuthChecked(true);
-          void loadData();
-          return;
-        }
-      }
-      setSession(data.session ?? null);
+    let cancelled = false;
+    void getValidatedSession().then((validSession) => {
+      if (cancelled) return;
+      setSession(validSession);
       setAuthChecked(true);
       void loadData();
     });
@@ -207,6 +217,7 @@ export default function AdminUsers() {
     });
 
     return () => {
+      cancelled = true;
       subscription.unsubscribe();
     };
   }, []);
@@ -334,6 +345,122 @@ export default function AdminUsers() {
     });
   }, [profiles, filter, searchQuery]);
 
+  const openReceiptGenerator = (user: StudentProfileRecord) => {
+    const notesLower = (user.admin_notes || "").toLowerCase();
+    let guessedMethod = "";
+    if (notesLower.includes("cih")) guessedMethod = "تحويل بنكي CIH";
+    else if (notesLower.includes("cash plus") || notesLower.includes("كاش بلوس"))
+      guessedMethod = "Cash Plus";
+    else if (notesLower.includes("wafacash") || notesLower.includes("وفاكاش"))
+      guessedMethod = "Wafacash";
+    else if (notesLower.includes("attijari") || notesLower.includes("التجاري"))
+      guessedMethod = "التجاري وفا بنك";
+    else if (notesLower.includes("barid") || notesLower.includes("البريد"))
+      guessedMethod = "البريد بنك";
+
+    const unlocked = resolveEffectiveUnlockedModules(user);
+    let suggestedAmount = "";
+    if (unlocked.length === 1) {
+      const priceDetail = getPriceDisplayDetails(
+        settings.module_prices?.[unlocked[0]]
+      );
+      if (priceDetail && !priceDetail.isFree) {
+        suggestedAmount = priceDetail.currentLabel;
+      }
+    }
+
+    setReceiptTargetUser(user);
+    setReceiptNumber(buildReceiptReference(user.id));
+    setReceiptAmount(suggestedAmount);
+    setReceiptMethod(guessedMethod);
+    setReceiptNote(user.admin_notes || "");
+    setReceiptCopiedImage(false);
+  };
+
+  useEffect(() => {
+    const target = receiptTargetUser;
+    const canvas = receiptCanvasRef.current;
+    if (!target || !canvas) return;
+
+    let cancelled = false;
+    setReceiptRendering(true);
+
+    const unlocked = resolveEffectiveUnlockedModules(target);
+    const originUrl =
+      typeof window !== "undefined" ? `${window.location.origin}/login` : "https://gestionbdarija.com";
+
+    void renderActivationReceiptToCanvas(canvas, {
+      receiptNumber: receiptNumber.trim() || buildReceiptReference(target.id),
+      activatedDateLabel: formatArabicDate(new Date().toISOString()),
+      studentName: target.full_name,
+      studentEmail: target.email,
+      studentPhone: target.phone,
+      unlockedModuleCodes: unlocked,
+      totalCatalogCount: ALL_MODULE_CODES.length,
+      paidUntilLabel: target.paid_until ? formatArabicDate(target.paid_until) : "مفتوح",
+      amountPaid: receiptAmount,
+      paymentMethod: receiptMethod,
+      noteText: receiptNote,
+      whatsappDisplay: settings.whatsapp_display || "0647400201",
+      portalUrl: originUrl,
+    })
+      .catch(() => {
+        // Ignore transient render cancellations
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setReceiptRendering(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    receiptTargetUser,
+    receiptNumber,
+    receiptAmount,
+    receiptMethod,
+    receiptNote,
+    settings.whatsapp_display,
+    ALL_MODULE_CODES,
+  ]);
+
+  const handleDownloadReceiptPng = () => {
+    const canvas = receiptCanvasRef.current;
+    if (!canvas || !receiptTargetUser) return;
+    const safeName = (
+      receiptTargetUser.full_name ||
+      receiptTargetUser.email.split("@")[0] ||
+      "student"
+    )
+      .trim()
+      .replace(/[^\p{L}\p{N}_-]+/gu, "-");
+    const link = document.createElement("a");
+    link.download = `وصل-تفعيل-${safeName}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  };
+
+  const handleCopyReceiptPng = async () => {
+    const canvas = receiptCanvasRef.current;
+    if (!canvas || typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+      handleDownloadReceiptPng();
+      return;
+    }
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/png")
+      );
+      if (!blob) return;
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      setReceiptCopiedImage(true);
+      setTimeout(() => setReceiptCopiedImage(false), 2500);
+    } catch {
+      handleDownloadReceiptPng();
+    }
+  };
+
   const handleQuickPatch = async (
     target: StudentProfileRecord,
     patch: Parameters<typeof updateStudentProfileAdmin>[1],
@@ -355,6 +482,9 @@ export default function AdminUsers() {
     setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     if (currentProfile?.id === updated.id) {
       setCurrentProfile(updated);
+    }
+    if (receiptTargetUser?.id === updated.id) {
+      setReceiptTargetUser(updated);
     }
     setStatusMessage({ type: "success", text: successText });
   };
@@ -572,9 +702,10 @@ export default function AdminUsers() {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="h-10 w-full rounded-lg bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
               >
-                {authLoading ? "جاري الدخول..." : "دخول المشرف"}
+                {authLoading && <RefreshCw size={15} className="animate-spin" />}
+                <span>{authLoading ? "جاري الدخول..." : "دخول المشرف"}</span>
               </button>
             </form>
           </section>
@@ -1053,6 +1184,18 @@ export default function AdminUsers() {
                               </button>
                             )}
 
+                            {user.role !== "admin" &&
+                              (isPaidActive || effectiveModules.length > 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openReceiptGenerator(user)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                                >
+                                  <Receipt size={13} />
+                                  تحميل وصل التفعيل
+                                </button>
+                              )}
+
                             {user.role !== "admin" && !user.is_active && (
                               <button
                                 type="button"
@@ -1221,6 +1364,33 @@ export default function AdminUsers() {
                                 );
                               })}
                             </div>
+
+                            {/* Generate Official Activation Receipt Banner inside Drawer */}
+                            {effectiveModules.length > 0 && (
+                              <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-3.5 sm:flex-row sm:items-center">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                                    <Receipt size={18} />
+                                  </div>
+                                  <div>
+                                    <p className="text-xs font-black text-slate-900">
+                                      وصل تأكيد تفعيل الاشتراك (صورة احترافية للطالب)
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                      حمّل صورة رسمية فيها اسم الطالب، الموديلات المفعّلة، الختم الرقمي وكود QR باش ترسلها ليه فـ واتساب.
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openReceiptGenerator(user)}
+                                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                                >
+                                  <Download size={14} />
+                                  إنشاء وتحميل الوصل
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1517,7 +1687,11 @@ export default function AdminUsers() {
                 disabled={savingSettings || !isSupabaseConfigured}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 whitespace-nowrap"
               >
-                <Save size={15} />
+                {savingSettings ? (
+                  <RefreshCw size={15} className="animate-spin" />
+                ) : (
+                  <Save size={15} />
+                )}
                 {savingSettings ? "جاري الحفظ..." : "حفظ الإعدادات وأثمنة الموديلات"}
               </button>
             </div>
@@ -1736,24 +1910,247 @@ export default function AdminUsers() {
               </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                disabled={savingEdit}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                <Save size={14} />
-                {savingEdit ? "جاري الحفظ..." : "حفظ التغييرات"}
-              </button>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4">
+              {editUnlockedModules.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = editingUser;
+                    setEditingUser(null);
+                    openReceiptGenerator({
+                      ...target,
+                      full_name: editFullName.trim(),
+                      phone: editPhone.trim(),
+                      unlocked_modules: editUnlockedModules,
+                      paid_until: editPaidUntil
+                        ? new Date(`${editPaidUntil}T23:59:59.000Z`).toISOString()
+                        : null,
+                      admin_notes: editNotes.trim(),
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Receipt size={14} />
+                  تحميل وصل التفعيل
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {savingEdit ? (
+                    <RefreshCw size={14} className="animate-spin" />
+                  ) : (
+                    <Save size={14} />
+                  )}
+                  {savingEdit ? "جاري الحفظ..." : "حفظ التغييرات"}
+                </button>
+              </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Official Activation Receipt Generator & Download Modal */}
+      {canAccessAdminPanel && receiptTargetUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="وصل تأكيد تفعيل الاشتراك"
+          onClick={() => setReceiptTargetUser(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-xs sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 text-sm font-black text-slate-900 sm:text-base">
+                  <Receipt size={18} className="shrink-0 text-emerald-600" />
+                  <span className="truncate">
+                    وصل تأكيد تفعيل الاشتراك — {receiptTargetUser.full_name || receiptTargetUser.email}
+                  </span>
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  صورة رسمية جاهزة للتحميل والإرسال للطالب عبر واتساب لإثبات التفعيل بمصداقية.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptTargetUser(null)}
+                aria-label="إغلاق"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Body: Left Controls + Right Live Canvas Preview */}
+            <div className="grid flex-1 gap-5 overflow-y-auto bg-slate-50 p-4 sm:p-6 lg:grid-cols-12">
+              {/* Customization Controls */}
+              <div className="space-y-4 lg:col-span-5">
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3.5">
+                  <h3 className="text-xs font-black text-slate-900">
+                    تفاصيل إضافية فالوصل (اختيارية)
+                  </h3>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      رقم المرجع (Référence)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={receiptNumber}
+                      onChange={(e) => setReceiptNumber(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 font-mono-num text-xs font-bold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      المبلغ المؤدى (مثلاً: 50 درهم أو 100 درهم)
+                    </label>
+                    <input
+                      type="text"
+                      value={receiptAmount}
+                      onChange={(e) => setReceiptAmount(e.target.value)}
+                      placeholder="اتركه فارغاً إذا مابغيتيش يبان الثمن"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-900 placeholder:font-normal focus:border-blue-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      طريقة الأداء
+                    </label>
+                    <input
+                      type="text"
+                      value={receiptMethod}
+                      onChange={(e) => setReceiptMethod(e.target.value)}
+                      placeholder="مثلاً: تحويل بنكي CIH أو Cash Plus"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-900 placeholder:font-normal focus:border-blue-600 focus:bg-white focus:outline-none"
+                    />
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {[
+                        "تحويل بنكي CIH",
+                        "Cash Plus",
+                        "Wafacash",
+                        "التجاري وفا بنك",
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() =>
+                            setReceiptMethod((prev) => (prev === preset ? "" : preset))
+                          }
+                          className={`rounded-md border px-2 py-1 text-[10px] font-bold transition-colors ${
+                            receiptMethod === preset
+                              ? "border-blue-300 bg-blue-50 text-blue-700"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                      ملاحظة صغيرة فالوصل
+                    </label>
+                    <input
+                      type="text"
+                      value={receiptNote}
+                      onChange={(e) => setReceiptNote(e.target.value)}
+                      placeholder="مثلاً: اشتراك الفوج المصغّر / مدة شهر"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:font-normal focus:border-blue-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <button
+                    type="button"
+                    disabled={receiptRendering}
+                    onClick={handleDownloadReceiptPng}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    <Download size={15} />
+                    تحميل صورة الوصل (PNG)
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={receiptRendering}
+                    onClick={() => void handleCopyReceiptPng()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
+                  >
+                    {receiptCopiedImage ? (
+                      <Check size={14} className="text-emerald-600" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
+                    {receiptCopiedImage
+                      ? "تم نسخ الصورة! لصقها مباشرة فـ WhatsApp Web"
+                      : "نسخ الصورة مباشرة (للحاسوب)"}
+                  </button>
+
+                  {receiptTargetUser.phone && (
+                    <a
+                      href={`https://wa.me/${normalizeWhatsAppDigits(
+                        receiptTargetUser.phone
+                      )}?text=${encodeURIComponent(
+                        `السلام عليكم ${
+                          receiptTargetUser.full_name || ""
+                        }، تم تفعيل اشتراكك فـ منصة Gestion Bdarija بنجاح ✅\nها هو وصل التأكيد الرسمي ديالك، تقدر دابا تسجّل الدخول وتبدا المراجعة.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <MessageCircle size={14} />
+                      فتح واتساب الطالب لإرسال الوصل
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Live Canvas Preview */}
+              <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-200/70 p-3 sm:p-4 lg:col-span-7">
+                <div className="relative w-full max-w-[380px] overflow-hidden rounded-xl shadow-lg">
+                  <canvas
+                    ref={receiptCanvasRef}
+                    className="block h-auto w-full bg-white"
+                  />
+                  {receiptRendering && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-[1px]">
+                      <RefreshCw size={22} className="animate-spin text-blue-600" />
+                    </div>
+                  )}
+                </div>
+                <p className="mt-2.5 text-center text-[11px] font-semibold text-slate-600">
+                  معاينة الوصل بجودة عالية (1080×1350) — مناسب للهاتف وواتساب
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
