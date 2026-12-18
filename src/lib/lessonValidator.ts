@@ -65,6 +65,194 @@ export function normalizeLessonData(raw: unknown): LessonData {
         ) {
           delete content.imageAspect;
         }
+        if (content.classification) {
+          const cats = Array.isArray(content.classification.categories)
+            ? content.classification.categories
+                .filter((c) => c && typeof c === "object")
+                .map((c, idx) => ({
+                  id: String((c as { id?: unknown }).id ?? `cat-${idx + 1}`),
+                  label: String((c as { label?: unknown }).label ?? `فئة ${idx + 1}`),
+                }))
+            : [];
+          const items = Array.isArray(content.classification.items)
+            ? content.classification.items
+                .filter((it) => it && typeof it === "object")
+                .map((it) => ({
+                  label: String((it as { label?: unknown }).label ?? ""),
+                  categoryId: String((it as { categoryId?: unknown }).categoryId ?? cats[0]?.id ?? ""),
+                  ...(typeof (it as { hint?: unknown }).hint === "string"
+                    ? { hint: String((it as { hint?: unknown }).hint) }
+                    : {}),
+                }))
+                .filter((it) => it.label.trim().length > 0)
+            : [];
+          if (cats.length >= 2 && items.length > 0) {
+            content.classification = {
+              title: String(content.classification.title ?? "صنّف كل عنصر"),
+              categories: cats,
+              items,
+            };
+          } else {
+            delete content.classification;
+          }
+        }
+        if (content.trueFalse) {
+          const items = Array.isArray(content.trueFalse.items)
+            ? content.trueFalse.items
+                .filter((it) => it && typeof it === "object")
+                .map((it) => ({
+                  statement: String((it as { statement?: unknown }).statement ?? ""),
+                  isTrue: Boolean((it as { isTrue?: unknown }).isTrue),
+                  explanation: String((it as { explanation?: unknown }).explanation ?? ""),
+                }))
+                .filter((it) => it.statement.trim().length > 0)
+            : [];
+          if (items.length > 0) {
+            content.trueFalse = {
+              ...(typeof content.trueFalse.title === "string"
+                ? { title: content.trueFalse.title }
+                : {}),
+              items,
+            };
+          } else {
+            delete content.trueFalse;
+          }
+        }
+        if (content.ordering) {
+          const items = Array.isArray(content.ordering.items)
+            ? content.ordering.items.map(String).filter((s) => s.trim().length > 0)
+            : [];
+          if (items.length >= 2) {
+            content.ordering = {
+              title: String(content.ordering.title ?? "رتّب الخطوات بالترتيب الصحيح"),
+              items,
+              ...(typeof content.ordering.successMsg === "string"
+                ? { successMsg: content.ordering.successMsg }
+                : {}),
+            };
+          } else {
+            delete content.ordering;
+          }
+        }
+        if (content.calculator) {
+          const inputs = Array.isArray(content.calculator.inputs)
+            ? content.calculator.inputs
+                .filter((inp) => inp && typeof inp === "object")
+                .map((inp, idx) => {
+                  const o = inp as Record<string, unknown>;
+                  const min = Number.isFinite(Number(o.min)) ? Number(o.min) : 0;
+                  const maxRaw = Number.isFinite(Number(o.max)) ? Number(o.max) : 10000;
+                  const max = maxRaw > min ? maxRaw : min + 100;
+                  const def = Number.isFinite(Number(o.defaultValue))
+                    ? Number(o.defaultValue)
+                    : min;
+                  const step =
+                    Number.isFinite(Number(o.step)) && Number(o.step) > 0
+                      ? Number(o.step)
+                      : 1;
+                  return {
+                    id: String(o.id ?? `x${idx + 1}`).replace(/[^A-Za-z0-9_]/g, "") || `x${idx + 1}`,
+                    label: String(o.label ?? `معطى ${idx + 1}`),
+                    defaultValue: Math.min(max, Math.max(min, def)),
+                    min,
+                    max,
+                    step,
+                    ...(typeof o.unit === "string" ? { unit: o.unit } : {}),
+                  };
+                })
+            : [];
+          const outputs = Array.isArray(content.calculator.outputs)
+            ? content.calculator.outputs
+                .filter((out) => out && typeof out === "object")
+                .map((out) => {
+                  const o = out as Record<string, unknown>;
+                  return {
+                    label: String(o.label ?? "النتيجة"),
+                    formula: String(o.formula ?? "0"),
+                    ...(typeof o.unit === "string" ? { unit: o.unit } : {}),
+                    ...(typeof o.highlight === "boolean" ? { highlight: o.highlight } : {}),
+                  };
+                })
+            : [];
+          if (inputs.length > 0 && outputs.length > 0) {
+            content.calculator = {
+              title: String(content.calculator.title ?? "محاكي حسابي"),
+              ...(typeof content.calculator.description === "string"
+                ? { description: content.calculator.description }
+                : {}),
+              inputs,
+              outputs,
+            };
+          } else {
+            delete content.calculator;
+          }
+        }
+        if (content.journalEntry) {
+          const availableAccounts = Array.isArray(content.journalEntry.availableAccounts)
+            ? content.journalEntry.availableAccounts
+                .filter((a) => a && typeof a === "object")
+                .map((a) => ({
+                  code: String((a as { code?: unknown }).code ?? ""),
+                  name: String((a as { name?: unknown }).name ?? ""),
+                }))
+                .filter((a) => a.code.trim().length > 0 || a.name.trim().length > 0)
+            : [];
+          const expectedLines = Array.isArray(content.journalEntry.expectedLines)
+            ? content.journalEntry.expectedLines
+                .filter((l) => l && typeof l === "object")
+                .map((l) => {
+                  const o = l as Record<string, unknown>;
+                  return {
+                    side: (o.side === "credit" ? "credit" : "debit") as "debit" | "credit",
+                    accountCode: String(o.accountCode ?? ""),
+                    amount: Number.isFinite(Number(o.amount)) ? Number(o.amount) : 0,
+                  };
+                })
+            : [];
+          if (availableAccounts.length >= 2 && expectedLines.length >= 2) {
+            content.journalEntry = {
+              title: String(content.journalEntry.title ?? "سجّل العملية فاليومية (Journal)"),
+              operation: String(content.journalEntry.operation ?? ""),
+              ...(typeof content.journalEntry.date === "string"
+                ? { date: content.journalEntry.date }
+                : {}),
+              availableAccounts,
+              expectedLines,
+              ...(typeof content.journalEntry.hint === "string"
+                ? { hint: content.journalEntry.hint }
+                : {}),
+            };
+          } else {
+            delete content.journalEntry;
+          }
+        }
+        if (content.findError) {
+          const lines = Array.isArray(content.findError.lines)
+            ? content.findError.lines
+                .filter((l) => l && typeof l === "object")
+                .map((l) => {
+                  const o = l as Record<string, unknown>;
+                  return {
+                    text: String(o.text ?? ""),
+                    ...(typeof o.isError === "boolean" ? { isError: o.isError } : {}),
+                    ...(typeof o.correction === "string" ? { correction: o.correction } : {}),
+                    ...(typeof o.explanation === "string" ? { explanation: o.explanation } : {}),
+                  };
+                })
+                .filter((l) => l.text.trim().length > 0)
+            : [];
+          if (lines.length >= 2) {
+            content.findError = {
+              title: String(content.findError.title ?? "اكتشف الخطأ"),
+              ...(typeof content.findError.statement === "string"
+                ? { statement: content.findError.statement }
+                : {}),
+              lines,
+            };
+          } else {
+            delete content.findError;
+          }
+        }
         return content;
       });
 

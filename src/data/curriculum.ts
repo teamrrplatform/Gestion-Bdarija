@@ -46,6 +46,57 @@ export interface ChatContent {
     messages: { sender: "client" | "owner"; text: string; time?: string }[];
   };
   confidenceCheck?: { question: string };
+  classification?: {
+    title: string;
+    categories: { id: string; label: string }[];
+    items: { label: string; categoryId: string; hint?: string }[];
+  };
+  trueFalse?: {
+    title?: string;
+    items: { statement: string; isTrue: boolean; explanation: string }[];
+  };
+  ordering?: {
+    title: string;
+    items: string[];
+    successMsg?: string;
+  };
+  calculator?: {
+    title: string;
+    description?: string;
+    inputs: {
+      id: string;
+      label: string;
+      defaultValue: number;
+      min: number;
+      max: number;
+      step?: number;
+      unit?: string;
+    }[];
+    outputs: {
+      label: string;
+      formula: string;
+      unit?: string;
+      highlight?: boolean;
+    }[];
+  };
+  journalEntry?: {
+    title: string;
+    operation: string;
+    date?: string;
+    availableAccounts: { code: string; name: string }[];
+    expectedLines: { side: "debit" | "credit"; accountCode: string; amount: number }[];
+    hint?: string;
+  };
+  findError?: {
+    title: string;
+    statement?: string;
+    lines: {
+      text: string;
+      isError?: boolean;
+      correction?: string;
+      explanation?: string;
+    }[];
+  };
   imageUrl?: string | null;
   imageCaption?: string;
   imageAspect?: "auto" | "16:9" | "4:3" | "4:5" | "1:1" | "3:4";

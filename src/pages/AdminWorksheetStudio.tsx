@@ -240,8 +240,15 @@ ${cleanNotes ? `- مادة الدرس / نص من البوليكوب للاعت�
 - "practice": تمرين تطبيقي أو دراسة حالة واقعية بالفرنسية + توجيه/حل مفصل بالدارجة والفرنسية في "solutionHint".
 - "mistake_xray": كاشف الخطأ القاتل (❌ شنو كيديرو الطلبة غلط وعلاش vs ✅ شنو الصواب وعلاش).
 - "callout": تنبيه أو سر ديال المصحح ("kind": "trap" أو "tip").
-- "vocab": قاموس المصطلحات الامتحانية الأساسية (fr / ar).
-- [للدروس الحسابية/المحاسبية عند الحاجة]: "calc_cascade"، "t_account"، "journal_entry"، "bilan_map".
+- "vocab": قاموس المصطلحات الامتحانية الأساسية (fr / ar).${
+    promptGoal === "accounting_practice" ||
+    (promptGoal !== "theoretical_visual" &&
+      ["accounting"].includes(categoryId))
+      ? `
+- [خاصة بمواد المحاسبة فقط]: "calc_cascade"، "t_account"، "journal_entry"، "bilan_map".`
+      : `
+- ⛔ ممنوع استعمال بلوكات المحاسبة ("calc_cascade"، "t_account"، "journal_entry"، "bilan_map") فـ هاد المادة النظرية.`
+  }
 
 قواعد الإخراج التقنية:
 - اختر "theme" مناسب: "cyber_blueprint" | "obsidian_gold" | "royal_emerald" | "cobalt_gold" | "emerald_sky" | "crimson_navy".
@@ -313,7 +320,11 @@ ${cleanNotes ? `- مادة الدرس / نص من البوليكوب للاعت�
     },
     { "type": "callout", "kind": "tip", "title": "نصيحة الأستاذ للمراجعة", "text": "سر صغير أو ملاحظة كتعاونك تعقل على الدرس كامل." },
     { "type": "vocab", "title": "مصطلحات خاصك تعقل عليها", "items": [{ "fr": "Terme Académique", "ar": "المعنى الدقيق بالدارجة" }] },
-    { "type": "practice", "title": "تطبيق واقعي (بحال الامتحان)", "prompt": "نص تمرين قصير وواضح بالفرنسية بأرقام أو وقائع حقيقية...", "answerSpaceLines": 4, "spaceStyle": "lined", "solutionHint": "${isStandalone ? "الحل المفصل: 1) كنبداو بـ... 2) كنحسبو... النتيجة النهائية = ... (مع شرح علاش)." : "تلميح: بدا بتحديد المعطى الأساسي قبل ما تحسب"}" },
+    { "type": "practice", "title": "تطبيق واقعي (بحال الامتحان)", "prompt": "نص تمرين قصير وواضح بالفرنسية بأرقام أو وقائع حقيقية...", "answerSpaceLines": 4, "spaceStyle": "lined", "solutionHint": "${isStandalone ? "الحل المفصل: 1) كنبداو بـ... 2) كنحسبو... النتيجة النهائية = ... (مع شرح علاش)." : "تلميح: بدا بتحديد المعطى الأساسي قبل ما تحسب"}" }${
+    promptGoal === "accounting_practice" ||
+    (promptGoal !== "theoretical_visual" &&
+      ["accounting"].includes(categoryId))
+      ? `,
     { "type": "calc_cascade", "title": "مثال حسابي محلول", "rows": [{ "label": "Montant Brut HT", "operator": "", "value": "10 000 DH" }, { "label": "TVA 20%", "operator": "+", "value": "${isStandalone ? "2 000 DH" : ""}" }, { "label": "Total TTC", "operator": "=", "value": "${isStandalone ? "12 000 DH" : ""}", "isHighlight": true }] },
     { "type": "t_account", "title": "تتبع الحساب T", "accountCode": "5141", "accountName": "Banques", "debitLabel": "Débit (+)", "creditLabel": "Crédit (-)", "debitItems": [{ "label": "Encaissement client", "amount": "50 000 DH" }], "creditItems": [{ "label": "Règlement fournisseur", "amount": "${isStandalone ? "12 000 DH" : ""}" }], "footerNote": "${isStandalone ? "Solde Débiteur = 38 000 DH" : "Solde = ........ DH"}" },
     {
@@ -334,7 +345,9 @@ ${cleanNotes ? `- مادة الدرس / نص من البوليكوب للاعت�
       "leftRows": [{ "codeTag": "Cl.2", "label": "Actif Immobilisé", "amount": "150 000 DH" }],
       "rightRows": [{ "codeTag": "Cl.1", "label": "Financement Permanent", "amount": "150 000 DH" }],
       "balanceCheckNote": "Équilibre : Σ ACTIF = Σ PASSIF = 150 000 DH"
-    }
+    }`
+      : ""
+  }
   ]
 }`;
 }

@@ -9,6 +9,7 @@ import {
   BookOpen,
   CheckCircle2,
   Code2,
+  Copy,
   Crown,
   Eye,
   EyeOff,
@@ -67,6 +68,11 @@ import {
   formatBytesCompact,
   processLocalLessonImage,
 } from "../lib/lessonImage";
+import {
+  buildAccountingLessonPrompt,
+  buildTheoryLessonPrompt,
+  type LessonPromptTrack,
+} from "../lib/lessonPrompts";
 
 type EditorMode = "visual" | "json";
 type PublishFilter = "all" | "published" | "draft";
@@ -170,6 +176,25 @@ export default function AdminLessons() {
   const [imageFeedback, setImageFeedback] = useState<
     Record<string, { error?: string; info?: string; dims?: string }>
   >({});
+  const [copiedPromptTrack, setCopiedPromptTrack] = useState<LessonPromptTrack | null>(null);
+  const [previewPromptTrack, setPreviewPromptTrack] = useState<LessonPromptTrack | null>(null);
+
+  const handleCopyLessonPrompt = async (track: LessonPromptTrack) => {
+    const text =
+      track === "accounting"
+        ? buildAccountingLessonPrompt()
+        : buildTheoryLessonPrompt();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPromptTrack(track);
+      window.setTimeout(() => setCopiedPromptTrack(null), 2200);
+    } catch {
+      setStatusMessage({
+        type: "error",
+        text: "تعذر نسخ البرومت. افتح المعاينة ونسخو يدوياً.",
+      });
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -1436,6 +1461,85 @@ export default function AdminLessons() {
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* Clean Blank AI Lesson Prompts Panel */}
+            <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-blue-950">
+                    برومتات توليد الدروس (على بياض — حط غير العنوان)
+                  </h2>
+                  <p className="mt-0.5 text-xs font-medium text-slate-700">
+                    برومت المحاسبة فيها الجداول والقيود والمحاكي الحسابي، وبرومت المواد النظرية واللغات نقية بلا محاسبة.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLessonPrompt("accounting")}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-blue-800 whitespace-nowrap"
+                >
+                  {copiedPromptTrack === "accounting" ? (
+                    <CheckCircle2 size={14} />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                  <span>
+                    {copiedPromptTrack === "accounting"
+                      ? "تم نسخ برومت المحاسبة!"
+                      : "نسخ برومت المحاسبة"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLessonPrompt("theory")}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap"
+                >
+                  {copiedPromptTrack === "theory" ? (
+                    <CheckCircle2 size={14} />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                  <span>
+                    {copiedPromptTrack === "theory"
+                      ? "تم نسخ برومت المواد النظرية!"
+                      : "نسخ برومت المواد النظرية / اللغات"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewPromptTrack((prev) =>
+                      prev === "accounting" ? "theory" : prev === "theory" ? null : "accounting"
+                    )
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-blue-900 hover:bg-blue-100/60 whitespace-nowrap"
+                >
+                  <Eye size={14} />
+                  <span>
+                    {previewPromptTrack === "accounting"
+                      ? "معاينة: النظري"
+                      : previewPromptTrack === "theory"
+                      ? "إخفاء المعاينة"
+                      : "معاينة البرومت"}
+                  </span>
+                </button>
+              </div>
+              {previewPromptTrack && (
+                <textarea
+                  readOnly
+                  rows={10}
+                  dir="rtl"
+                  value={
+                    previewPromptTrack === "accounting"
+                      ? buildAccountingLessonPrompt()
+                      : buildTheoryLessonPrompt()
+                  }
+                  className="mt-3 w-full rounded-xl border border-blue-200 bg-white p-3 text-xs leading-6 text-slate-900"
+                />
+              )}
             </section>
 
             {/* Editor Mode Switcher */}
