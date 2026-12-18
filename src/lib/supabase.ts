@@ -97,6 +97,8 @@ const inflightModuleLessonsMap = new Map<
   string,
   Promise<{ module: ModuleRow | null; lessons: LessonRow[] }>
 >();
+const cachedLessonByKeyMap = new Map<string, CacheEntry<FetchLessonResult>>();
+const inflightLessonByKeyMap = new Map<string, Promise<FetchLessonResult>>();
 let inflightRefreshPromise: Promise<{
   session: Session | null;
   refreshed: boolean;
@@ -108,6 +110,8 @@ export function invalidateUserCaches(): void {
   inflightUserPromise = null;
   cachedProfileEntry = null;
   inflightProfilePromise = null;
+  cachedLessonByKeyMap.clear();
+  inflightLessonByKeyMap.clear();
 }
 
 export function invalidateLessonCaches(): void {
@@ -115,6 +119,8 @@ export function invalidateLessonCaches(): void {
   inflightLessonCountsPromise = null;
   cachedModuleLessonsMap.clear();
   inflightModuleLessonsMap.clear();
+  cachedLessonByKeyMap.clear();
+  inflightLessonByKeyMap.clear();
 }
 
 export function peekModulesCache(): ModuleRow[] | null {
@@ -395,7 +401,7 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
       const [{ data: moduleData }, rpcRes] = await Promise.all([
         supabase
           .from("modules")
-          .select("code,name,name_ar,description,icon,category,categoryLabel,is_published")
+          .select("*")
           .eq("code", normalizedModuleCode)
           .eq("is_published", true)
           .maybeSingle(),
@@ -578,6 +584,17 @@ export async function fetchLessonById(
     };
   }
 
+  const cacheKey = `${normalizedModuleCode ?? "ANY"}::${targetSlug || decodedParam}`;
+  const cachedLesson = cachedLessonByKeyMap.get(cacheKey);
+  if (cachedLesson && cachedLesson.expiresAt > Date.now()) {
+    return cachedLesson.value;
+  }
+  const inflightLesson = inflightLessonByKeyMap.get(cacheKey);
+  if (inflightLesson) {
+    return inflightLesson;
+  }
+
+  const runLookup = async (): Promise<FetchLessonResult> => {
   try {
     const [authUser, profileRes, settingsRes] = await Promise.all([
       getAuthenticatedUser(),
@@ -592,12 +609,19 @@ export async function fetchLessonById(
 
     let data: RawLessonRow | null = null;
     let error: { code?: string; message: string } | null = null;
+    let targetLessonId: string | null = directUuidLookup ? decodedParam : null;
+    let matchedCatalogMeta: { id: string; title: string; access_level?: string } | null = null;
+    let checkedCatalogRpc = false;
 
-    if (directUuidLookup) {
-      let query = supabase
+    const findMatchInCatalog = (
+      rows: Array<{ id: string; title: string; access_level?: string }>
+    ) => rows.find((item) => matchesLessonIdentifier(item.id, item.title)) ?? null;
+
+    const fetchSingleLessonById = async (id: string) => {
+      let query = supabase!
         .from("lessons")
         .select("id, title, access_level, content")
-        .eq("id", decodedParam);
+        .eq("id", id);
 
       if (normalizedModuleCode) {
         query = query.eq("module_code", normalizedModuleCode);
@@ -608,14 +632,14 @@ export async function fetchLessonById(
       }
 
       const res = await query.maybeSingle();
-      data = (res.data as RawLessonRow | null) ?? null;
-      error = res.error;
+      let rowData = (res.data as RawLessonRow | null) ?? null;
+      let rowError = res.error;
 
-      if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-        let fallbackQuery = supabase
+      if (rowError && (rowError.code === "42703" || rowError.message.includes("access_level"))) {
+        let fallbackQuery = supabase!
           .from("lessons")
           .select("id, title, content")
-          .eq("id", decodedParam);
+          .eq("id", id);
         if (normalizedModuleCode) {
           fallbackQuery = fallbackQuery.eq("module_code", normalizedModuleCode);
         }
@@ -623,65 +647,145 @@ export async function fetchLessonById(
           fallbackQuery = fallbackQuery.eq("is_published", true);
         }
         const fallbackRes = await fallbackQuery.maybeSingle();
-        data = fallbackRes.data
+        rowData = fallbackRes.data
           ? { ...(fallbackRes.data as RawLessonRow), access_level: undefined }
           : null;
-        error = fallbackRes.error;
-      }
-    } else {
-      let query = supabase
-        .from("lessons")
-        .select("id, title, access_level, content")
-        .eq("module_code", normalizedModuleCode ?? "");
-
-      if (!isAdmin) {
-        query = query.eq("is_published", true);
+        rowError = fallbackRes.error;
       }
 
-      const res = await query;
-      error = res.error;
+      return { rowData, rowError };
+    };
 
-      if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-        let fallbackQuery = supabase
-          .from("lessons")
-          .select("id, title, content")
-          .eq("module_code", normalizedModuleCode ?? "");
-        if (!isAdmin) {
-          fallbackQuery = fallbackQuery.eq("is_published", true);
+    if (!targetLessonId && normalizedModuleCode) {
+      // 1) Instant lookup from warm module catalog cache (0 network bytes)
+      const cachedModule = cachedModuleLessonsMap.get(normalizedModuleCode);
+      if (cachedModule && cachedModule.expiresAt > Date.now()) {
+        const match = findMatchInCatalog(
+          cachedModule.value.lessons.map((l) => ({
+            id: l.id,
+            title: l.title,
+            access_level: l.access_level,
+          }))
+        );
+        if (match) {
+          targetLessonId = match.id;
+          matchedCatalogMeta = match;
         }
-        const fallbackRes = await fallbackQuery;
-        const rows = (fallbackRes.data as RawLessonRow[] | null) ?? [];
-        const matched = rows.find((row) => matchesLessonIdentifier(row.id, row.title));
-        data = matched ? { ...matched, access_level: undefined } : null;
-        error = fallbackRes.error;
-      } else {
-        const rows = (res.data as RawLessonRow[] | null) ?? [];
-        data = rows.find((row) => matchesLessonIdentifier(row.id, row.title)) ?? null;
+      }
+
+      // 2) Lightweight public RPC metadata lookup (~7-10 KB instead of 1+ MB of content JSON)
+      if (!targetLessonId) {
+        checkedCatalogRpc = true;
+        const catalogRes = await supabase.rpc("get_module_lesson_catalog", {
+          p_module_code: normalizedModuleCode,
+        });
+        if (!catalogRes.error && Array.isArray(catalogRes.data)) {
+          const match = findMatchInCatalog(
+            catalogRes.data as Array<{
+              id: string;
+              title: string;
+              access_level?: string;
+            }>
+          );
+          if (match) {
+            targetLessonId = String(match.id);
+            matchedCatalogMeta = {
+              id: String(match.id),
+              title: String(match.title),
+              access_level: match.access_level,
+            };
+          }
+        }
+      }
+
+      // 3) Lightweight table metadata fallback without heavy content column (covers admin drafts & RPC fallback)
+      if (!targetLessonId) {
+        let metaQuery = supabase
+          .from("lessons")
+          .select("id, title, access_level")
+          .eq("module_code", normalizedModuleCode);
+        if (!isAdmin) {
+          metaQuery = metaQuery.eq("is_published", true);
+        }
+        const metaRes = await metaQuery;
+        let metaRows = (metaRes.data as Array<{ id: unknown; title: unknown; access_level?: unknown }> | null) ?? [];
+        if (
+          metaRes.error &&
+          (metaRes.error.code === "42703" || metaRes.error.message.includes("access_level"))
+        ) {
+          let fallbackMetaQuery = supabase
+            .from("lessons")
+            .select("id, title")
+            .eq("module_code", normalizedModuleCode);
+          if (!isAdmin) {
+            fallbackMetaQuery = fallbackMetaQuery.eq("is_published", true);
+          }
+          const fallbackMetaRes = await fallbackMetaQuery;
+          metaRows = (fallbackMetaRes.data as Array<{ id: unknown; title: unknown }> | null) ?? [];
+        }
+        const matched = metaRows.find((row) => matchesLessonIdentifier(row.id, row.title));
+        if (matched?.id) {
+          targetLessonId = String(matched.id);
+          matchedCatalogMeta = {
+            id: String(matched.id),
+            title: String(matched.title ?? ""),
+            access_level: typeof matched.access_level === "string" ? matched.access_level : undefined,
+          };
+        }
       }
     }
 
+    // Fast-fail paid lessons before fetching heavy JSON if user clearly lacks access
+    if (matchedCatalogMeta && !isAdmin) {
+      const preLevel: LessonAccessLevel =
+        matchedCatalogMeta.access_level === "paid" ? "paid" : "free";
+      const preDecision = evaluateLessonAccess(
+        preLevel,
+        profile,
+        settings,
+        Boolean(authUser),
+        normalizedModuleCode
+      );
+      if (!preDecision.allowed) {
+        return {
+          lesson: null,
+          accessDenied: true,
+          accessReason: preDecision.reason,
+          accessLevel: preLevel,
+          lessonTitle: matchedCatalogMeta.title,
+          lessonId: matchedCatalogMeta.id,
+        };
+      }
+    }
+
+    if (targetLessonId) {
+      const singleRes = await fetchSingleLessonById(targetLessonId);
+      data = singleRes.rowData;
+      error = singleRes.rowError;
+    }
+
     const fetchedContent = data?.content as LessonData | undefined;
-    const rowAccessLevel = data?.access_level;
+    const rowAccessLevel = data?.access_level ?? matchedCatalogMeta?.access_level;
     const resolvedModuleCode =
       normalizedModuleCode ?? fetchedContent?.module ?? localLesson?.module_code;
     let resolvedLessonId = data?.id
       ? String(data.id)
-      : localLesson?.id ?? decodedParam;
+      : targetLessonId ?? localLesson?.id ?? decodedParam;
 
     // If RLS hid a paid Supabase lesson row, inspect the public catalog RPC metadata
-    let catalogMatchedInDb = false;
-    if (!data && normalizedModuleCode) {
+    let catalogMatchedInDb = Boolean(matchedCatalogMeta);
+    if (!data && !matchedCatalogMeta && !checkedCatalogRpc && normalizedModuleCode) {
       const catalogRes = await supabase.rpc("get_module_lesson_catalog", {
         p_module_code: normalizedModuleCode,
       });
       if (!catalogRes.error && Array.isArray(catalogRes.data)) {
-        const match = (
+        const match = findMatchInCatalog(
           catalogRes.data as Array<{
             id: string;
             title: string;
             access_level?: string;
           }>
-        ).find((item) => matchesLessonIdentifier(item.id, item.title));
+        );
 
         if (match) {
           catalogMatchedInDb = true;
@@ -730,13 +834,13 @@ export async function fetchLessonById(
         accessDenied: true,
         accessReason: decision.reason,
         accessLevel: resolvedLevel,
-        lessonTitle: data?.title ? String(data.title) : localLesson?.title,
+        lessonTitle: data?.title ? String(data.title) : matchedCatalogMeta?.title ?? localLesson?.title,
         lessonId: resolvedLessonId,
       };
     }
 
     if (!error && fetchedContent) {
-      return {
+      const okResult: FetchLessonResult = {
         lesson: { ...fetchedContent, access_level: resolvedLevel },
         accessDenied: false,
         accessReason: decision.reason,
@@ -744,6 +848,11 @@ export async function fetchLessonById(
         lessonTitle: data?.title ? String(data.title) : fetchedContent.title,
         lessonId: resolvedLessonId,
       };
+      cachedLessonByKeyMap.set(cacheKey, {
+        value: okResult,
+        expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+      });
+      return okResult;
     }
 
     // If RLS denied reading a paid lesson directly from DB while client lacked full profile
@@ -804,6 +913,13 @@ export async function fetchLessonById(
       lessonId: localLesson?.id ?? decodedParam,
     };
   }
+  };
+
+  const promise = runLookup().finally(() => {
+    inflightLessonByKeyMap.delete(cacheKey);
+  });
+  inflightLessonByKeyMap.set(cacheKey, promise);
+  return promise;
 }
 
 export async function fetchPublishedLessonCounts(): Promise<Record<string, number>> {

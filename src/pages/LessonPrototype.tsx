@@ -338,22 +338,27 @@ export default function LessonPrototype() {
       setLessonNotFound(false);
       setResolvedLessonId(null);
 
-      const [profileRes, settingsRes] = await Promise.all([
-        fetchCurrentUserProfile(),
-        fetchPlatformAccessSettings(),
-      ]);
-      if (!active) return;
-      setUserProfile(profileRes.profile);
-      setPlatformSettings(settingsRes.settings);
-
       if (!lessonId) {
+        const [profileRes, settingsRes] = await Promise.all([
+          fetchCurrentUserProfile(),
+          fetchPlatformAccessSettings(),
+        ]);
+        if (!active) return;
+        setUserProfile(profileRes.profile);
+        setPlatformSettings(settingsRes.settings);
         setLessonNotFound(true);
         setIsLessonLoaded(true);
         return;
       }
 
-      const result = await fetchLessonById(moduleCode, lessonId);
+      const [profileRes, settingsRes, result] = await Promise.all([
+        fetchCurrentUserProfile(),
+        fetchPlatformAccessSettings(),
+        fetchLessonById(moduleCode, lessonId),
+      ]);
       if (!active) return;
+      setUserProfile(profileRes.profile);
+      setPlatformSettings(settingsRes.settings);
 
       if (result.lessonId) {
         setResolvedLessonId(result.lessonId);
