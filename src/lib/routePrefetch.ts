@@ -78,6 +78,5 @@ export function prefetchRoute(path: string): void {
 export function warmStudentRoutes(): void {
   triggerOnce("modules", loadModules);
   triggerOnce("moduleLessons", loadModuleLessons);
-  triggerOnce("lessonPrototype", loadLessonPrototype);
 }
 

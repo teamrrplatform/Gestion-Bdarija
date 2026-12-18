@@ -116,7 +116,7 @@ export default function Modules() {
     let mounted = true;
     const prefetchTimer = window.setTimeout(() => {
       warmStudentRoutes();
-    }, 250);
+    }, 1500);
     const loadModulesPage = () => {
       Promise.all([
         fetchModules(),

@@ -140,14 +140,15 @@ function buildLessonSnapshot(
   const completed =
     Boolean(record.completed) || (totalNodes > 0 && idx >= totalNodes - 1);
   const started = completed || idx > 0 || score > 0 || hasHistory;
-  const progressPercent =
-    totalNodes > 0
-      ? completed
-        ? 100
-        : started
-        ? Math.min(95, Math.max(10, Math.round(((idx + 1) / totalNodes) * 100)))
-        : 0
-      : 0;
+  const progressPercent = completed
+    ? 100
+    : totalNodes > 0
+    ? started
+      ? Math.min(95, Math.max(10, Math.round(((idx + 1) / totalNodes) * 100)))
+      : 0
+    : started
+    ? Math.min(90, Math.max(15, (idx + 1) * 15))
+    : 0;
 
   return {
     lesson,
@@ -208,7 +209,7 @@ export default function Dashboard() {
       return;
     }
 
-    const res = await fetchAllStudentProgress();
+    const res = await fetchAllStudentProgress({ includeChatHistory: false });
     setProgressRecords(res.records);
     setTableMissing(Boolean(res.tableMissing));
   };
@@ -223,7 +224,7 @@ export default function Dashboard() {
           await Promise.all([
             fetchModules(),
             getAuthenticatedUser(),
-            fetchAllStudentProgress(),
+            fetchAllStudentProgress({ includeChatHistory: false }),
             fetchCurrentUserProfile(),
             fetchPlatformAccessSettings(),
           ]);

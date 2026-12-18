@@ -90,7 +90,7 @@ export default function ModuleLessons() {
     try {
       const [result, progressResult, authUser, profileRes, settingsRes] = await Promise.all([
         fetchModuleWithLessons(moduleCode),
-        fetchModuleStudentProgress(moduleCode),
+        fetchModuleStudentProgress(moduleCode, { includeChatHistory: false }),
         getAuthenticatedUser(),
         fetchCurrentUserProfile(),
         fetchPlatformAccessSettings(),
@@ -118,7 +118,7 @@ export default function ModuleLessons() {
     void loadData(true);
     const prefetchTimer = window.setTimeout(() => {
       warmStudentRoutes();
-    }, 250);
+    }, 1500);
 
     if (!supabase) {
       return () => {

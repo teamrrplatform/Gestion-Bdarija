@@ -89,6 +89,14 @@ let inflightSettingsPromise: Promise<{
 
 let cachedLessonCountsEntry: CacheEntry<Record<string, number>> | null = null;
 let inflightLessonCountsPromise: Promise<Record<string, number>> | null = null;
+const cachedModuleLessonsMap = new Map<
+  string,
+  CacheEntry<{ module: ModuleRow | null; lessons: LessonRow[] }>
+>();
+const inflightModuleLessonsMap = new Map<
+  string,
+  Promise<{ module: ModuleRow | null; lessons: LessonRow[] }>
+>();
 let inflightRefreshPromise: Promise<{
   session: Session | null;
   refreshed: boolean;
@@ -105,6 +113,8 @@ export function invalidateUserCaches(): void {
 export function invalidateLessonCaches(): void {
   cachedLessonCountsEntry = null;
   inflightLessonCountsPromise = null;
+  cachedModuleLessonsMap.clear();
+  inflightModuleLessonsMap.clear();
 }
 
 export function peekModulesCache(): ModuleRow[] | null {
@@ -370,133 +380,150 @@ export async function fetchModuleWithLessons(moduleCode: string): Promise<{
     return { module: localModule, lessons: localLessons };
   }
 
-  try {
-    const [{ data: moduleData }, lessonQueryRes, rpcRes] = await Promise.all([
-      supabase
-        .from("modules")
-        .select("*")
-        .eq("code", normalizedModuleCode)
-        .eq("is_published", true)
-        .maybeSingle(),
-      supabase
-        .from("lessons")
-        .select("id,module_code,title,access_level,created_at,content")
-        .eq("module_code", normalizedModuleCode)
-        .eq("is_published", true)
-        .order("created_at", { ascending: true }),
-      supabase.rpc("get_module_lesson_catalog", { p_module_code: normalizedModuleCode }),
-    ]);
+  const cached = cachedModuleLessonsMap.get(normalizedModuleCode);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
 
-    let lessonData = lessonQueryRes.data as Array<{
-      id: unknown;
-      module_code: unknown;
-      title: unknown;
-      access_level?: unknown;
-      created_at: unknown;
-      content: unknown;
-    }> | null;
+  const inflight = inflightModuleLessonsMap.get(normalizedModuleCode);
+  if (inflight) {
+    return inflight;
+  }
 
-    if (
-      lessonQueryRes.error &&
-      (lessonQueryRes.error.code === "42703" ||
-        lessonQueryRes.error.message.includes("access_level"))
-    ) {
-      const fallback = await supabase
+  const promise = (async () => {
+    try {
+      const [{ data: moduleData }, rpcRes] = await Promise.all([
+        supabase
+          .from("modules")
+          .select("code,name,name_ar,description,icon,category,categoryLabel,is_published")
+          .eq("code", normalizedModuleCode)
+          .eq("is_published", true)
+          .maybeSingle(),
+        supabase.rpc("get_module_lesson_catalog", { p_module_code: normalizedModuleCode }),
+      ]);
+
+      const mergedModule = moduleData
+        ? {
+            ...localModule,
+            ...moduleData,
+            name_ar: moduleData.name_ar ?? localModule?.name_ar ?? moduleData.name,
+            category: localModule?.category ?? "management",
+            categoryLabel: localModule?.categoryLabel ?? "التكوين الأساسي",
+          }
+        : localModule;
+
+      const rpcRows =
+        !rpcRes.error && Array.isArray(rpcRes.data)
+          ? (rpcRes.data as Array<{
+              id: string;
+              module_code: string;
+              title: string;
+              subtitle_darija?: string;
+              access_level?: string;
+              created_at: string;
+            }>)
+          : null;
+
+      if (rpcRows && rpcRows.length > 0) {
+        const catalogLessons: LessonRow[] = rpcRows.map((row) => {
+          const level: LessonAccessLevel =
+            row.access_level === "paid" ? "paid" : "free";
+          return {
+            id: String(row.id),
+            module_code: normalizedModuleCode,
+            title: String(row.title),
+            subtitle_darija: row.subtitle_darija || "درس تفاعلي",
+            duration_min: 12,
+            access_level: level,
+            created_at: String(row.created_at),
+            content: {
+              module: normalizedModuleCode,
+              title: String(row.title),
+              subtitle_darija: row.subtitle_darija || "درس تفاعلي",
+              access_level: level,
+              nodes: [],
+            },
+          };
+        });
+
+        const value = { module: mergedModule, lessons: catalogLessons };
+        cachedModuleLessonsMap.set(normalizedModuleCode, {
+          value,
+          expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+        });
+        return value;
+      }
+
+      // Fallback only when RPC is unavailable or returned no rows: fetch metadata without heavy content JSON.
+      let lessonQueryRes = await supabase
         .from("lessons")
-        .select("id,module_code,title,created_at,content")
+        .select("id,module_code,title,access_level,created_at")
         .eq("module_code", normalizedModuleCode)
         .eq("is_published", true)
         .order("created_at", { ascending: true });
-      lessonData = fallback.data
-        ? fallback.data.map((r) => ({ ...r, access_level: undefined }))
-        : null;
-    }
 
-    const mergedModule = moduleData
-      ? {
-          ...localModule,
-          ...moduleData,
-          name_ar: moduleData.name_ar ?? localModule?.name_ar ?? moduleData.name,
-          category: localModule?.category ?? "management",
-          categoryLabel: localModule?.categoryLabel ?? "التكوين الأساسي",
-        }
-      : localModule;
+      let lessonData = lessonQueryRes.data as Array<{
+        id: unknown;
+        module_code: unknown;
+        title: unknown;
+        access_level?: unknown;
+        created_at: unknown;
+      }> | null;
 
-    const rpcRows =
-      !rpcRes.error && Array.isArray(rpcRes.data)
-        ? (rpcRes.data as Array<{
-            id: string;
-            module_code: string;
-            title: string;
-            subtitle_darija?: string;
-            access_level?: string;
-            created_at: string;
-          }>)
-        : null;
+      if (
+        lessonQueryRes.error &&
+        (lessonQueryRes.error.code === "42703" ||
+          lessonQueryRes.error.message.includes("access_level"))
+      ) {
+        const fallback = await supabase
+          .from("lessons")
+          .select("id,module_code,title,created_at")
+          .eq("module_code", normalizedModuleCode)
+          .eq("is_published", true)
+          .order("created_at", { ascending: true });
+        lessonData = fallback.data
+          ? fallback.data.map((r) => ({ ...r, access_level: undefined }))
+          : null;
+      }
 
-    if (rpcRows && rpcRows.length > 0) {
-      const contentMap = new Map<string, LessonData>();
-      (lessonData ?? []).forEach((row) => {
-        if (row.content) {
-          contentMap.set(String(row.id), row.content as LessonData);
-        }
-      });
-
-      const catalogLessons: LessonRow[] = rpcRows.map((row) => {
-        const content = contentMap.get(String(row.id));
-        const level: LessonAccessLevel =
-          row.access_level === "paid" || content?.access_level === "paid" ? "paid" : "free";
-        return {
-          id: String(row.id),
-          module_code: normalizedModuleCode,
-          title: String(row.title),
-          subtitle_darija:
-            row.subtitle_darija || content?.subtitle_darija || "درس تفاعلي",
-          duration_min: 12,
-          access_level: level,
-          created_at: String(row.created_at),
-          content: content ?? {
-            module: normalizedModuleCode,
-            title: String(row.title),
-            subtitle_darija: row.subtitle_darija || "درس تفاعلي",
-            access_level: level,
-            nodes: [],
-          },
-        };
-      });
-
-      return { module: mergedModule, lessons: catalogLessons };
-    }
-
-    const mergedLessons: LessonRow[] =
-      lessonData && lessonData.length > 0
-        ? lessonData.map((row) => {
-            const content = row.content as LessonData | undefined;
-            const level: LessonAccessLevel =
-              row.access_level === "paid" || content?.access_level === "paid"
-                ? "paid"
-                : "free";
-            return {
-              id: String(row.id),
-              module_code: normalizedModuleCode,
-              title: String(row.title),
-              subtitle_darija: content?.subtitle_darija ?? "درس تفاعلي",
-              duration_min: 12,
-              access_level: level,
-              created_at: String(row.created_at),
-              content: (content ?? {
-                module: moduleCode,
+      const mergedLessons: LessonRow[] =
+        lessonData && lessonData.length > 0
+          ? lessonData.map((row) => {
+              const level: LessonAccessLevel =
+                row.access_level === "paid" ? "paid" : "free";
+              return {
+                id: String(row.id),
+                module_code: normalizedModuleCode,
                 title: String(row.title),
-                nodes: [],
-              }) as LessonData,
-            };
-          })
-        : localLessons;
+                subtitle_darija: "درس تفاعلي",
+                duration_min: 12,
+                access_level: level,
+                created_at: String(row.created_at),
+                content: {
+                  module: normalizedModuleCode,
+                  title: String(row.title),
+                  access_level: level,
+                  nodes: [],
+                },
+              };
+            })
+          : localLessons;
 
-    return { module: mergedModule, lessons: mergedLessons };
-  } catch {
-    return { module: localModule, lessons: localLessons };
-  }
+      const value = { module: mergedModule, lessons: mergedLessons };
+      cachedModuleLessonsMap.set(normalizedModuleCode, {
+        value,
+        expiresAt: Date.now() + CACHE_TTL_PUBLIC_MS,
+      });
+      return value;
+    } catch {
+      return { module: localModule, lessons: localLessons };
+    } finally {
+      inflightModuleLessonsMap.delete(normalizedModuleCode);
+    }
+  })();
+
+  inflightModuleLessonsMap.set(normalizedModuleCode, promise);
+  return promise;
 }
 
 export interface FetchLessonResult {
@@ -1433,7 +1460,41 @@ export async function getAuthenticatedUser() {
   return inflightUserPromise;
 }
 
-export async function fetchAllStudentProgress(): Promise<{
+export async function fetchHasAnyStudentProgress(): Promise<boolean> {
+  if (!supabase) return false;
+  const user = await getAuthenticatedUser();
+  if (!user) return false;
+
+  try {
+    let { count, error } = await supabase
+      .from("student_progress")
+      .select("lesson_id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+
+    if (error && isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("student_progress")
+          .select("lesson_id", { count: "exact", head: true })
+          .eq("user_id", refreshRes.session.user.id);
+        count = retry.count;
+        error = retry.error;
+      } else if (refreshRes.fatalError || !refreshRes.session) {
+        return false;
+      }
+    }
+
+    if (error) return false;
+    return (count ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchAllStudentProgress(options?: {
+  includeChatHistory?: boolean;
+}): Promise<{
   records: StudentProgressRecord[];
   authenticated: boolean;
   tableMissing?: boolean;
@@ -1448,12 +1509,15 @@ export async function fetchAllStudentProgress(): Promise<{
     return { records: [], authenticated: false };
   }
 
+  const includeChatHistory = options?.includeChatHistory !== false;
+  const selectCols = includeChatHistory
+    ? "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+    : "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, updated_at";
+
   try {
     let { data, error } = await supabase
       .from("student_progress")
-      .select(
-        "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
-      )
+      .select(selectCols)
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
 
@@ -1462,9 +1526,7 @@ export async function fetchAllStudentProgress(): Promise<{
       if (refreshRes.refreshed && refreshRes.session) {
         const retry = await supabase
           .from("student_progress")
-          .select(
-            "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
-          )
+          .select(selectCols)
           .eq("user_id", refreshRes.session.user.id)
           .order("updated_at", { ascending: false });
         data = retry.data;
@@ -1483,7 +1545,8 @@ export async function fetchAllStudentProgress(): Promise<{
       };
     }
 
-    const records: StudentProgressRecord[] = (data ?? []).map((row) => ({
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
+    const records: StudentProgressRecord[] = rows.map((row) => ({
       lesson_id: String(row.lesson_id),
       module_code: String(row.module_code),
       current_node_idx: Number(row.current_node_idx ?? 0),
@@ -1492,7 +1555,10 @@ export async function fetchAllStudentProgress(): Promise<{
       pinned_messages: Array.isArray(row.pinned_messages)
         ? row.pinned_messages.filter((id): id is string => typeof id === "string")
         : [],
-      chat_history: Array.isArray(row.chat_history) ? row.chat_history : [],
+      chat_history:
+        includeChatHistory && Array.isArray(row.chat_history)
+          ? (row.chat_history as StudentProgressRecord["chat_history"])
+          : [],
       updated_at: String(row.updated_at ?? new Date().toISOString()),
     }));
 
@@ -1506,7 +1572,10 @@ export async function fetchAllStudentProgress(): Promise<{
   }
 }
 
-export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
+export async function fetchModuleStudentProgress(
+  moduleCode: string,
+  options?: { includeChatHistory?: boolean }
+): Promise<{
   records: StudentProgressRecord[];
   authenticated: boolean;
 }> {
@@ -1519,12 +1588,15 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
     return { records: [], authenticated: false };
   }
 
+  const includeChatHistory = options?.includeChatHistory !== false;
+  const selectCols = includeChatHistory
+    ? "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
+    : "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, updated_at";
+
   try {
     let { data, error } = await supabase
       .from("student_progress")
-      .select(
-        "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
-      )
+      .select(selectCols)
       .eq("user_id", user.id)
       .eq("module_code", moduleCode);
 
@@ -1533,9 +1605,7 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
       if (refreshRes.refreshed && refreshRes.session) {
         const retry = await supabase
           .from("student_progress")
-          .select(
-            "lesson_id, module_code, current_node_idx, score, completed, pinned_messages, chat_history, updated_at"
-          )
+          .select(selectCols)
           .eq("user_id", refreshRes.session.user.id)
           .eq("module_code", moduleCode);
         data = retry.data;
@@ -1549,9 +1619,10 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
       return { records: [], authenticated: true };
     }
 
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
     return {
       authenticated: true,
-      records: (data ?? []).map((row) => ({
+      records: rows.map((row) => ({
         lesson_id: String(row.lesson_id),
         module_code: String(row.module_code),
         current_node_idx: Number(row.current_node_idx ?? 0),
@@ -1560,7 +1631,10 @@ export async function fetchModuleStudentProgress(moduleCode: string): Promise<{
         pinned_messages: Array.isArray(row.pinned_messages)
           ? row.pinned_messages.filter((id): id is string => typeof id === "string")
           : [],
-        chat_history: Array.isArray(row.chat_history) ? row.chat_history : [],
+        chat_history:
+          includeChatHistory && Array.isArray(row.chat_history)
+            ? (row.chat_history as StudentProgressRecord["chat_history"])
+            : [],
         updated_at: String(row.updated_at ?? new Date().toISOString()),
       })),
     };

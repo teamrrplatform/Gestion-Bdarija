@@ -55,6 +55,19 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: [
+            '**/Admin*.js',
+            '**/vendor-pdf*.js',
+            '**/html2canvas*.js',
+            '**/jspdf*.js',
+            '**/index.es*.js',
+            '**/purify.es*.js',
+            '**/qrcode*.js',
+            '**/lessonPdf*.js',
+            '**/worksheetPdf*.js',
+            '**/activationReceiptCanvas*.js',
+            'src/assets/**',
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -87,8 +100,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -123,13 +135,6 @@ export default defineConfig(() => {
             }
             if (id.includes('node_modules/@supabase/')) {
               return 'vendor-supabase';
-            }
-            if (
-              id.includes('node_modules/jspdf') ||
-              id.includes('node_modules/html2canvas') ||
-              id.includes('node_modules/qrcode')
-            ) {
-              return 'vendor-pdf';
             }
             if (id.includes('node_modules/lucide-react')) {
               return 'vendor-icons';

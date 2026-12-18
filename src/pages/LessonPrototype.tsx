@@ -49,7 +49,7 @@ import {
   upsertLessonProgress,
 } from "../lib/supabase";
 import { normalizeLessonData } from "../lib/lessonValidator";
-import { downloadLessonWorksheetPdf, extractLessonPdfData } from "../lib/lessonPdf";
+import { extractLessonPdfData } from "../lib/lessonPdfExtractor";
 import { buildLessonPath, getLessonSlug } from "../lib/lessonSlug";
 
 interface RenderedMessage {
@@ -759,6 +759,7 @@ export default function LessonPrototype() {
     setIsDownloading(true);
     setDownloadError("");
     try {
+      const { downloadLessonWorksheetPdf } = await import("../lib/lessonPdf");
       await downloadLessonWorksheetPdf(
         lesson,
         moduleCode || lesson.module,

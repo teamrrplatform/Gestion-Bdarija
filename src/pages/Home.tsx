@@ -13,7 +13,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import homeHeroImage from "../assets/images/homeimage.jpeg";
 import { prefetchRoute, warmStudentRoutes } from "../lib/routePrefetch";
-import { fetchAllStudentProgress } from "../lib/supabase";
+import { fetchHasAnyStudentProgress } from "../lib/supabase";
 
 interface StudyStep {
   num: string;
@@ -75,12 +75,10 @@ export default function Home() {
     let mounted = true;
     const prefetchTimer = window.setTimeout(() => {
       warmStudentRoutes();
-    }, 250);
+    }, 1500);
 
-    fetchAllStudentProgress().then((progressResult) => {
+    fetchHasAnyStudentProgress().then((nextHasProgress) => {
       if (!mounted) return;
-      const nextHasProgress =
-        progressResult.authenticated && progressResult.records.length > 0;
       setHasProgress(nextHasProgress);
       try {
         sessionStorage.setItem(
@@ -132,7 +130,7 @@ export default function Home() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-4xl bg-gradient-to-b from-blue-200/30 via-emerald-100/15 to-transparent blur-3xl"
+            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-4xl bg-[radial-gradient(ellipse_at_top,rgba(191,219,254,0.42),rgba(209,250,229,0.2)_45%,transparent_75%)]"
           />
 
           <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
@@ -190,6 +188,10 @@ export default function Home() {
                   <img
                     src={homeHeroImage}
                     alt="منصة Gestion Bdarija لشرح موديلات شعبة تسيير المقاولات مع تمارين تطبيقية وتعلم اللغات"
+                    width={1248}
+                    height={832}
+                    fetchPriority="high"
+                    decoding="async"
                     className="block h-auto w-full rounded-xl"
                   />
                 </div>
