@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ChatContent } from "../data/curriculum";
 import { evaluateSafeFormula } from "../lib/safeFormula";
+import { BidiText } from "./BidiText";
 
 type SoundFn = (type: "pop" | "success" | "error") => void;
 
@@ -77,7 +78,7 @@ export function ClassificationBlock({
               }`}
             >
               <p dir="auto" className="text-center text-[13.5px] font-extrabold text-slate-950">
-                {item.label}
+                <BidiText text={item.label} />
               </p>
               <div className="mt-2 flex flex-wrap justify-center gap-1.5">
                 {data.categories.map((cat) => {
@@ -113,11 +114,21 @@ export function ClassificationBlock({
                     isRight ? "text-emerald-900" : "text-rose-900"
                   }`}
                 >
-                  {isRight
-                    ? `برافو! ${item.hint ?? "اختيار صحيح."}`
-                    : `ماشي هادي، الصحيح هو "${
-                        data.categories.find((c) => c.id === item.categoryId)?.label ?? ""
-                      }"${item.hint ? ` — ${item.hint}` : ""}`}
+                  {isRight ? (
+                    <>
+                      برافو! <BidiText text={item.hint ?? "اختيار صحيح."} />
+                    </>
+                  ) : (
+                    <>
+                      ماشي هادي، الصحيح هو "<BidiText text={data.categories.find((c) => c.id === item.categoryId)?.label ?? ""} />"
+                      {item.hint ? (
+                        <>
+                          {" — "}
+                          <BidiText text={item.hint} />
+                        </>
+                      ) : null}
+                    </>
+                  )}
                 </p>
               )}
             </div>
@@ -180,7 +191,7 @@ export function TrueFalseBlock({
               }`}
             >
               <p dir="auto" className="text-center text-[13.5px] font-bold leading-6 text-slate-950">
-                {item.statement}
+                <BidiText text={item.statement} />
               </p>
               <div className="mt-2.5 flex justify-center gap-2">
                 <button
@@ -226,7 +237,7 @@ export function TrueFalseBlock({
                   }`}
                 >
                   {isRight ? "ممتاز! " : `الجواب الصحيح هو "${item.isTrue ? "صحيح" : "خطأ"}". `}
-                  {item.explanation}
+                  <BidiText text={item.explanation} />
                 </p>
               )}
             </div>
@@ -308,7 +319,7 @@ export function OrderingBlock({
                 dir="auto"
                 className="min-w-0 flex-1 text-center text-[13px] font-bold leading-5 text-slate-950"
               >
-                {data.items[origIdx]}
+                <BidiText text={data.items[origIdx]} />
               </span>
               <div className="flex shrink-0 flex-col gap-0.5">
                 <button
@@ -740,7 +751,9 @@ export function InteractiveMatchingBlock({
                     }`}
                   >
                     {isMatched && <Check size={12} className="ml-1 inline" />}
-                    <span dir="auto">{pair.left}</span>
+                    <span dir="auto">
+                      <BidiText text={pair.left} />
+                    </span>
                   </button>
                 );
               })}
@@ -765,7 +778,9 @@ export function InteractiveMatchingBlock({
                         : "border-slate-300 bg-slate-50 text-slate-900"
                     }`}
                   >
-                    <span dir="auto">{data.pairs[origIdx].right}</span>
+                    <span dir="auto">
+                      <BidiText text={data.pairs[origIdx].right} />
+                    </span>
                   </button>
                 );
               })}
@@ -786,13 +801,13 @@ export function InteractiveMatchingBlock({
                 dir="auto"
                 className="rounded-lg border border-blue-300 bg-blue-100/75 px-3 py-2 text-center font-extrabold text-blue-950 break-words"
               >
-                {pair.left}
+                <BidiText text={pair.left} />
               </div>
               <div
                 dir="auto"
                 className="rounded-lg border border-emerald-300 bg-emerald-100/80 px-3 py-2 text-center font-semibold text-emerald-950 break-words"
               >
-                {pair.right}
+                <BidiText text={pair.right} />
               </div>
             </div>
           ))}
@@ -845,7 +860,7 @@ export function FindErrorBlock({
       </div>
       {data.statement && (
         <p dir="auto" className="mt-1 text-center text-xs font-semibold text-slate-950">
-          {data.statement}
+          <BidiText text={data.statement} />
         </p>
       )}
       <p className="mt-1 text-[11px] font-semibold text-rose-900">
@@ -872,7 +887,9 @@ export function FindErrorBlock({
                   : "border-rose-200 bg-white text-slate-950 hover:border-rose-400 hover:bg-rose-50"
               }`}
             >
-              <span dir="auto">{line.text}</span>
+              <span dir="auto">
+                <BidiText text={line.text} />
+              </span>
             </button>
           );
         })}
@@ -893,12 +910,12 @@ export function FindErrorBlock({
               </p>
               {pickedLine.correction && (
                 <p dir="auto" className="mt-1 font-bold text-slate-950">
-                  التصحيح: {pickedLine.correction}
+                  التصحيح: <BidiText text={pickedLine.correction} />
                 </p>
               )}
               {pickedLine.explanation && (
                 <p dir="auto" className="mt-1 text-slate-900">
-                  {pickedLine.explanation}
+                  <BidiText text={pickedLine.explanation} />
                 </p>
               )}
             </>

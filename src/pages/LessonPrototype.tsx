@@ -33,6 +33,7 @@ import {
   OrderingBlock,
   TrueFalseBlock,
 } from "../components/InteractiveLessonBlocks";
+import { BidiText } from "../components/BidiText";
 import {
   DEFAULT_CHAT,
   type ChatChoice,
@@ -946,7 +947,7 @@ export default function LessonPrototype() {
             <span>توضيح وتوجيه</span>
           </div>
           <p dir="auto" className="mt-1 text-center leading-6">
-            {content.important}
+            <BidiText text={content.important} />
           </p>
         </div>
       );
@@ -960,7 +961,7 @@ export default function LessonPrototype() {
               dir="auto"
               className="text-center text-[15px] font-extrabold leading-7 tracking-[-0.01em] text-blue-950 sm:text-base"
             >
-              {content.fr}
+              <BidiText text={content.fr} />
             </p>
           </div>
         )}
@@ -970,7 +971,7 @@ export default function LessonPrototype() {
             dir="auto"
             className="text-center text-[14px] font-semibold leading-[1.85] text-slate-900 sm:text-[14.5px]"
           >
-            {content.darija}
+            <BidiText text={content.darija} />
           </p>
         )}
 
@@ -1069,7 +1070,7 @@ export default function LessonPrototype() {
             </p>
             {content.formula.note_darija && (
               <p dir="auto" className="mt-2 text-center text-[13px] font-semibold leading-6 text-slate-950">
-                {content.formula.note_darija}
+                <BidiText text={content.formula.note_darija} />
               </p>
             )}
           </div>
@@ -1135,7 +1136,7 @@ export default function LessonPrototype() {
               <ul className="mt-2 space-y-1.5 text-center text-[13px] font-semibold leading-6 text-slate-950">
                 {content.comparison.leftItems.map((item, i) => (
                   <li key={i} dir="auto" className="text-center">
-                    {item}
+                    <BidiText text={item} />
                   </li>
                 ))}
               </ul>
@@ -1147,7 +1148,7 @@ export default function LessonPrototype() {
               <ul className="mt-2 space-y-1.5 text-center text-[13px] font-semibold leading-6 text-slate-950">
                 {content.comparison.rightItems.map((item, i) => (
                   <li key={i} dir="auto" className="text-center">
-                    {item}
+                    <BidiText text={item} />
                   </li>
                 ))}
               </ul>
@@ -1196,7 +1197,7 @@ export default function LessonPrototype() {
                                   isTotalRow ? "font-extrabold text-emerald-950" : "font-semibold text-slate-800"
                                 }`}
                               >
-                                {cellValue || "—"}
+                                <BidiText text={cellValue || "—"} />
                               </span>
                             </div>
                           );
@@ -1239,7 +1240,7 @@ export default function LessonPrototype() {
                               key={j}
                               className="border-t border-slate-100 px-3 py-2 tabular-nums"
                             >
-                              {cell}
+                              <BidiText text={cell} />
                             </td>
                           ))}
                         </tr>
@@ -1267,7 +1268,7 @@ export default function LessonPrototype() {
                     {i + 1}
                   </span>
                   <span dir="auto" className="text-center">
-                    {step}
+                    <BidiText text={step} />
                   </span>
                 </li>
               ))}
@@ -1281,14 +1282,14 @@ export default function LessonPrototype() {
               {content.example.title}
             </p>
             <p dir="auto" className="mt-1.5 text-center text-[13px] font-semibold leading-6 text-slate-950">
-              {content.example.scenario}
+              <BidiText text={content.example.scenario} />
             </p>
             {content.example.solution && (
               <p
                 dir="auto"
                 className="mt-2.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-center text-[13px] font-bold leading-6 text-emerald-950"
               >
-                الحل: {content.example.solution}
+                الحل: <BidiText text={content.example.solution} />
               </p>
             )}
           </div>
@@ -1301,7 +1302,7 @@ export default function LessonPrototype() {
               <span>معلومة مهمة</span>
             </div>
             <p dir="auto" className="mt-1 text-center font-semibold leading-6 text-slate-950">
-              {content.important}
+              <BidiText text={content.important} />
             </p>
           </div>
         )}
@@ -1313,7 +1314,7 @@ export default function LessonPrototype() {
               <span>انتبه فـ الامتحان</span>
             </div>
             <p dir="auto" className="mt-1 text-center font-semibold leading-6 text-slate-950">
-              {content.trap}
+              <BidiText text={content.trap} />
             </p>
           </div>
         )}
@@ -2031,7 +2032,7 @@ export default function LessonPrototype() {
                   <div key={msg.id} className="animate-slide-up flex justify-end">
                     <div className="max-w-[88%] rounded-2xl rounded-tl-sm bg-emerald-700 px-3.5 py-2.5 text-center text-white shadow-xs sm:max-w-lg sm:px-4">
                       <p dir="auto" className="break-words text-center text-sm font-semibold leading-6">
-                        {msg.studentText}
+                        <BidiText text={msg.studentText} />
                       </p>
                     </div>
                   </div>
@@ -2273,7 +2274,9 @@ export default function LessonPrototype() {
                               : "border-blue-300 bg-white text-blue-950 shadow-2xs hover:border-blue-500 hover:bg-blue-50"
                           }`}
                         >
-                          <span className="min-w-0 break-words">{choice.text}</span>
+                          <span className="min-w-0 break-words">
+                            <BidiText text={choice.text} />
+                          </span>
                           <span className="animate-cta-nudge inline-flex shrink-0">
                             <Send size={15} className="rotate-180 opacity-90" />
                           </span>
