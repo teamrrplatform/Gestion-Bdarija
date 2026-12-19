@@ -52,6 +52,7 @@ import {
   type WorksheetThemeId,
 } from "../lib/worksheetPdf";
 import {
+  fetchAdminLessonContent,
   fetchAllAdminLessons,
   fetchCurrentUserProfile,
   getValidatedSession,
@@ -449,9 +450,10 @@ export default function AdminWorksheetStudio() {
 
     const {
       data: { subscription },
-    } = client.auth.onAuthStateChange((_event, nextSession) => {
+    } = client.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setAuthChecked(true);
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       void loadAdminState();
     });
 
@@ -542,7 +544,7 @@ export default function AdminWorksheetStudio() {
     setJsonError("");
   };
 
-  const handleImportFromLesson = () => {
+  const handleImportFromLesson = async () => {
     if (selectedImportLessonId === "default-bilan") {
       const converted = lessonToWorksheet(DEFAULT_CHAT);
       setActivePresetId("");
@@ -553,7 +555,19 @@ export default function AdminWorksheetStudio() {
     }
     const found = adminLessons.find((l) => l.id === selectedImportLessonId);
     if (!found) return;
-    const converted = lessonToWorksheet(found.content);
+    let lessonContent = found.content;
+    if (!Array.isArray(lessonContent?.nodes) || lessonContent.nodes.length === 0) {
+      const res = await fetchAdminLessonContent(found.id);
+      if (res.error || !res.content) {
+        setExportFeedback(`تعذر تحميل محتوى الدرس: ${res.error ?? "غير متوفر"}`);
+        return;
+      }
+      lessonContent = res.content;
+      setAdminLessons((prev) =>
+        prev.map((item) => (item.id === found.id ? { ...item, content: lessonContent } : item))
+      );
+    }
+    const converted = lessonToWorksheet(lessonContent);
     setActivePresetId("");
     setWorksheet(converted);
     setJsonDraft(serializeWorksheetForJson(converted));
@@ -1236,7 +1250,7 @@ export default function AdminWorksheetStudio() {
                     </select>
                     <button
                       type="button"
-                      onClick={handleImportFromLesson}
+                      onClick={() => void handleImportFromLesson()}
                       className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0"
                     >
                       <FileSpreadsheet size={14} />

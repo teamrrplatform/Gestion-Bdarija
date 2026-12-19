@@ -50,6 +50,7 @@ import {
   createSupabaseLesson,
   deleteAllSupabaseLessons,
   deleteSupabaseLesson,
+  fetchAdminLessonContent,
   fetchAllAdminLessons,
   fetchCurrentUserProfile,
   fetchModules,
@@ -242,9 +243,10 @@ export default function AdminLessons() {
 
     const {
       data: { subscription },
-    } = client.auth.onAuthStateChange((_event, nextSession) => {
+    } = client.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setAuthChecked(true);
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       void loadData();
     });
 
@@ -324,9 +326,35 @@ export default function AdminLessons() {
     setViewMode("editor");
   };
 
-  const openEditEditor = (record: AdminLessonRecord) => {
+  const openEditEditor = async (record: AdminLessonRecord) => {
+    let sourceContent = record.content;
+    if (
+      dataSource === "supabase" &&
+      (!Array.isArray(sourceContent?.nodes) || sourceContent.nodes.length === 0)
+    ) {
+      setBusyLessonId(record.id);
+      setStatusMessage(null);
+      const res = await fetchAdminLessonContent(record.id);
+      setBusyLessonId(null);
+      if (res.error || !res.content) {
+        setStatusMessage({
+          type: "error",
+          text: `تعذر تحميل محتوى الدرس للتعديل: ${res.error ?? "غير متوفر"}`,
+        });
+        return;
+      }
+      sourceContent = res.content;
+      setLessons((prev) =>
+        prev.map((item) =>
+          item.id === record.id
+            ? { ...item, content: { ...sourceContent, access_level: record.access_level } }
+            : item
+        )
+      );
+    }
+
     const normalized = normalizeLessonData({
-      ...record.content,
+      ...sourceContent,
       module: record.module_code,
       title: record.title,
       access_level: record.access_level,
@@ -1189,8 +1217,12 @@ export default function AdminLessons() {
                             <span className="font-mono-num text-emerald-700">
                               {lesson.module_code}
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">{nodesCount} مقاطع</span>
+                            {nodesCount > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">{nodesCount} مقاطع</span>
+                              </>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span
                               className={
@@ -1275,11 +1307,11 @@ export default function AdminLessons() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => openEditEditor(lesson)}
+                            onClick={() => void openEditEditor(lesson)}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-50 whitespace-nowrap"
                           >
                             <Pencil size={13} />
-                            تعديل
+                            {isBusy ? "جاري الفتح..." : "تعديل"}
                           </button>
 
                           <button

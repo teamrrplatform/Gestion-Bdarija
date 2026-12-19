@@ -210,9 +210,10 @@ export default function AdminUsers() {
 
     const {
       data: { subscription },
-    } = client.auth.onAuthStateChange((_event, nextSession) => {
+    } = client.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setAuthChecked(true);
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
       void loadData();
     });
 

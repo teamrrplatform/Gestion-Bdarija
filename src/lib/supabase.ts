@@ -1009,62 +1009,63 @@ export async function fetchAllAdminLessons(): Promise<{
     };
   }
 
-  try {
-    let { data, error } = await supabase
-      .from("lessons")
-      .select("id, module_code, title, is_published, access_level, created_at, content")
-      .order("created_at", { ascending: false });
+  const runSelect = async (cols: string) =>
+    supabase!.from("lessons").select(cols).order("created_at", { ascending: false });
 
-    if (error && (error.code === "42703" || error.message.includes("access_level"))) {
-      const colFallback = await supabase
-        .from("lessons")
-        .select("id, module_code, title, is_published, created_at, content")
-        .order("created_at", { ascending: false });
-      data = colFallback.data
-        ? colFallback.data.map((r) => ({ ...r, access_level: undefined }))
-        : null;
-      error = colFallback.error;
+  try {
+    let res = await runSelect(
+      "id, module_code, title, is_published, access_level, created_at, subtitle_darija:content->>subtitle_darija"
+    );
+
+    if (res.error && (res.error.code === "42703" || res.error.message.includes("access_level"))) {
+      res = await runSelect(
+        "id, module_code, title, is_published, created_at, subtitle_darija:content->>subtitle_darija"
+      );
+    } else if (res.error) {
+      res = await runSelect("id, module_code, title, is_published, access_level, created_at");
     }
 
-    if (isJwtAuthError(error)) {
+    if (isJwtAuthError(res.error)) {
       const refreshRes = await refreshSessionSafely();
       if (refreshRes.refreshed && refreshRes.session) {
-        const retry = await supabase
-          .from("lessons")
-          .select("id, module_code, title, is_published, access_level, created_at, content")
-          .order("created_at", { ascending: false });
-        data = retry.data;
-        error = retry.error;
+        res = await runSelect(
+          "id, module_code, title, is_published, access_level, created_at, subtitle_darija:content->>subtitle_darija"
+        );
       }
     }
 
-    if (error) {
+    if (res.error) {
       return {
         lessons: [],
         source: "supabase",
-        error: error.message,
+        error: res.error.message,
       };
     }
 
-    const mapped: AdminLessonRecord[] = (data ?? []).map((row) => {
-      const content = row.content as LessonData;
-      const colLevel = (row as { access_level?: unknown }).access_level;
-      const accessLevel: LessonAccessLevel =
-        colLevel === "paid" || (colLevel == null && content?.access_level === "paid")
-          ? "paid"
-          : colLevel === "free"
-          ? "free"
-          : content?.access_level === "paid"
-          ? "paid"
-          : "free";
+    const rows = (res.data ?? []) as unknown as Array<Record<string, unknown>>;
+    const mapped: AdminLessonRecord[] = rows.map((row) => {
+      const moduleCode = String(row.module_code);
+      const title = String(row.title);
+      const colLevel = row.access_level;
+      const accessLevel: LessonAccessLevel = colLevel === "paid" ? "paid" : "free";
+      const subtitle =
+        typeof row.subtitle_darija === "string" && row.subtitle_darija.trim()
+          ? row.subtitle_darija.trim()
+          : undefined;
       return {
         id: String(row.id),
-        module_code: String(row.module_code),
-        title: String(row.title),
+        module_code: moduleCode,
+        title,
         is_published: Boolean(row.is_published),
         access_level: accessLevel,
         created_at: String(row.created_at ?? new Date().toISOString()),
-        content: { ...content, access_level: accessLevel },
+        content: {
+          module: moduleCode,
+          title,
+          ...(subtitle ? { subtitle_darija: subtitle } : {}),
+          access_level: accessLevel,
+          nodes: [],
+        },
       };
     });
 
@@ -1074,6 +1075,52 @@ export async function fetchAllAdminLessons(): Promise<{
       lessons: [],
       source: "supabase",
       error: err instanceof Error ? err.message : "تعذر الاتصال بـ Supabase.",
+    };
+  }
+}
+
+export async function fetchAdminLessonContent(id: string): Promise<{
+  content: LessonData | null;
+  error?: string;
+}> {
+  if (!supabase || !id) {
+    const local = LESSONS_CATALOG.find((l) => l.id === id);
+    return { content: local?.content ?? null };
+  }
+
+  try {
+    let { data, error } = await supabase
+      .from("lessons")
+      .select("content")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (isJwtAuthError(error)) {
+      const refreshRes = await refreshSessionSafely();
+      if (refreshRes.refreshed && refreshRes.session) {
+        const retry = await supabase
+          .from("lessons")
+          .select("content")
+          .eq("id", id)
+          .maybeSingle();
+        data = retry.data;
+        error = retry.error;
+      }
+    }
+
+    if (error) {
+      return { content: null, error: error.message };
+    }
+
+    if (!data?.content) {
+      return { content: null, error: "محتوى الدرس غير موجود." };
+    }
+
+    return { content: data.content as LessonData };
+  } catch (err) {
+    return {
+      content: null,
+      error: err instanceof Error ? err.message : "تعذر تحميل محتوى الدرس.",
     };
   }
 }
@@ -1368,7 +1415,16 @@ export async function toggleSupabaseLessonAccess(
     return { error: "Supabase غير مربوط بعد." };
   }
 
-  const nextContent: LessonData = { ...content, access_level };
+  let baseContent = content;
+  if (!Array.isArray(baseContent?.nodes) || baseContent.nodes.length === 0) {
+    const fetched = await fetchAdminLessonContent(id);
+    if (fetched.error || !fetched.content) {
+      return { error: fetched.error ?? "تعذر جلب محتوى الدرس لتحديث الصلاحية." };
+    }
+    baseContent = fetched.content;
+  }
+
+  const nextContent: LessonData = { ...baseContent, access_level };
 
   let { error } = await supabase
     .from("lessons")
@@ -1383,6 +1439,9 @@ export async function toggleSupabaseLessonAccess(
     error = retry.error;
   }
 
+  if (!error) {
+    invalidateLessonCaches();
+  }
   return error ? { error: error.message } : {};
 }
 
@@ -1402,6 +1461,7 @@ export async function bulkUpdateLessonsAccess(
     }
     updatedIds.push(record.id);
   }
+  invalidateLessonCaches();
   return { updatedIds };
 }
 
