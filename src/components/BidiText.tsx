@@ -12,7 +12,7 @@ const BIDI_LTR_RE = new RegExp(
  * expressions inside <bdi dir="ltr"> so RTL Arabic paragraphs never reverse them.
  */
 export function BidiText({ text }: { text?: string | null }) {
-  if (!text) return null;
+  if (typeof text !== "string" || !text) return null;
 
   const nodes: Array<{ value: string; isLtr: boolean }> = [];
   let lastIndex = 0;

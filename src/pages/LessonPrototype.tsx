@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -58,7 +67,7 @@ import {
   supabase,
   upsertLessonProgress,
 } from "../lib/supabase";
-import { normalizeLessonData } from "../lib/lessonValidator";
+import { normalizeChatContent, normalizeLessonData } from "../lib/lessonValidator";
 import { extractLessonPdfData } from "../lib/lessonPdfExtractor";
 import { buildLessonPath, getLessonSlug } from "../lib/lessonSlug";
 
@@ -71,6 +80,50 @@ interface RenderedMessage {
   status?: "sent" | "delivered" | "read";
   isError?: boolean;
   stageIndex?: number;
+}
+
+interface MessageErrorBoundaryProps {
+  resetKey: string;
+  children: ReactNode;
+}
+
+interface MessageErrorBoundaryState {
+  hasError: boolean;
+}
+
+class MessageErrorBoundary extends Component<
+  MessageErrorBoundaryProps,
+  MessageErrorBoundaryState
+> {
+  state: MessageErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): MessageErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: MessageErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Prevent malformed message blocks from crashing the entire lesson view.
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          dir="rtl"
+          className="rounded-xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-sm font-semibold text-amber-900"
+        >
+          تعذر عرض هذه البطاقة بشكل كامل. يمكنك المتابعة للخطوة الموالية بشكل عادي.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 type SideTab = "worksheet" | "json";
@@ -461,7 +514,18 @@ export default function LessonPrototype() {
 
       const record = res.record;
       if (record && Array.isArray(record.chat_history) && record.chat_history.length > 0) {
-        const restoredChat = record.chat_history as RenderedMessage[];
+        const restoredChat: RenderedMessage[] = (record.chat_history as RenderedMessage[])
+          .filter((msg) => msg && typeof msg === "object")
+          .map((msg, idx): RenderedMessage => ({
+            ...msg,
+            id: typeof msg.id === "string" && msg.id ? msg.id : `restored-${idx}`,
+            sender: msg.sender === "student" ? "student" : "teacher",
+            content:
+              msg.content && typeof msg.content === "object"
+                ? normalizeChatContent(msg.content)
+                : msg.content,
+            time: typeof msg.time === "string" ? msg.time : "",
+          }));
         setChatHistory(restoredChat);
         const safeIdx = Math.min(
           Math.max(record.current_node_idx ?? 0, 0),
@@ -2095,7 +2159,9 @@ export default function LessonPrototype() {
                           : "border-blue-300 bg-blue-100/85"
                       }`}
                     >
-                      {renderMessageContent(msg.id, msg.content, msg.isError)}
+                      <MessageErrorBoundary resetKey={msg.id}>
+                        {renderMessageContent(msg.id, msg.content, msg.isError)}
+                      </MessageErrorBoundary>
                     </div>
                   </div>
                 </div>
