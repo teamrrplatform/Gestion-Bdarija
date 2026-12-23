@@ -154,11 +154,11 @@ export function getPriceDisplayDetails(
   if (numMatch) {
     const amount = Number.parseFloat(numMatch[1].replace(",", "."));
     if (Number.isFinite(amount) && amount > 0) {
-      const doubled = amount * 2;
-      const doubledText = Number.isInteger(doubled)
-        ? String(doubled)
-        : doubled.toFixed(2).replace(/\.?0+$/, "");
-      originalLabel = `${doubledText} درهم`;
+      const tripled = amount * 3;
+      const tripledText = Number.isInteger(tripled)
+        ? String(tripled)
+        : tripled.toFixed(2).replace(/\.?0+$/, "");
+      originalLabel = `${tripledText} درهم`;
     }
   }
 

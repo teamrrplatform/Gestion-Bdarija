@@ -3,10 +3,10 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronLeft,
-  Clock,
   Gift,
   Loader2,
   Lock,
+  Sparkles,
   Tag,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -336,41 +336,14 @@ export default function ModuleLessons() {
               );
               const isLocked = !decision.allowed;
 
-              const lessonMeta = (
-                <>
-                  <span className="inline-flex items-center gap-1 tabular-nums">
-                    <Clock size={13} />
-                    {lesson.duration_min} د
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={
-                      lesson.access_level === "paid"
-                        ? isLocked
-                          ? "font-bold text-amber-700"
-                          : "font-bold text-emerald-700"
-                        : "font-bold text-emerald-700"
-                    }
-                  >
-                    {lesson.access_level === "paid"
-                      ? isLocked
-                        ? "ضمن الاشتراك"
-                        : "مفتوح"
-                      : "مفتوح"}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  {status.completed ? (
-                    <span className="font-bold text-emerald-700 tabular-nums">
-                      مكتمل ({status.score} نقطة)
-                    </span>
-                  ) : status.started ? (
-                    <span className="font-bold text-blue-600">قيد المتابعة</span>
-                  ) : isLocked ? (
-                    <span>متاح للمشتركين</span>
-                  ) : (
-                    <span>جاهز للبدء</span>
-                  )}
-                </>
+              const lessonMeta = status.completed ? (
+                <span className="font-bold text-emerald-700 tabular-nums">
+                  مكتمل ({status.score} نقطة)
+                </span>
+              ) : status.started ? (
+                <span className="font-bold text-blue-600">قيد المتابعة</span>
+              ) : isLocked ? null : (
+                <span>جاهز للبدء</span>
               );
 
               const isFreeLesson = lesson.access_level !== "paid" && !isLocked;
@@ -436,31 +409,40 @@ export default function ModuleLessons() {
                       )}
                     </div>
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 text-center">
                       <h2
-                        dir="ltr"
-                        className="break-words text-right text-sm font-extrabold leading-snug text-blue-900 transition-colors group-hover:text-blue-600 sm:text-base"
+                        dir="auto"
+                        className="break-words text-center text-sm font-extrabold leading-snug text-blue-900 transition-colors group-hover:text-blue-600 sm:text-base"
                       >
                         {lesson.title}
                       </h2>
-                      <p className="mt-1 hidden text-xs leading-relaxed text-slate-600 sm:block sm:text-sm">
+                      <p className="mt-1 hidden text-center text-xs leading-relaxed text-slate-600 sm:block sm:text-sm">
                         {lesson.subtitle_darija}
                       </p>
-                      <div className="mt-2 hidden flex-wrap items-center gap-2 text-xs text-slate-500 sm:flex">
-                        {lessonMeta}
-                      </div>
+                      {lessonMeta && (
+                        <div className="mt-2 hidden flex-wrap items-center justify-center gap-2 text-xs text-slate-500 sm:flex">
+                          {lessonMeta}
+                        </div>
+                      )}
                     </div>
                   </div>
 
                   <div
-                    className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap sm:min-h-[38px] sm:gap-1.5 sm:px-3.5 sm:py-2 ${
+                    className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs transition-all whitespace-nowrap sm:min-h-[38px] sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                       isLocked
-                        ? "bg-blue-50 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
+                        ? "border border-amber-500/60 bg-gradient-to-l from-amber-500 via-amber-400 to-amber-300 font-extrabold text-amber-950 shadow-sm shadow-amber-500/25 group-hover:from-amber-600 group-hover:via-amber-500 group-hover:to-amber-400 group-hover:shadow-md"
                         : status.completed
-                        ? "bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
-                        : "bg-blue-600 text-white group-hover:bg-blue-700"
+                        ? "bg-blue-100 font-bold text-blue-700 group-hover:bg-blue-600 group-hover:text-white"
+                        : "bg-blue-600 font-bold text-white group-hover:bg-blue-700"
                     }`}
                   >
+                    {isLocked && !isOpening && (
+                      <Sparkles
+                        size={14}
+                        className="shrink-0 text-amber-900 sm:h-4 sm:w-4"
+                        aria-hidden="true"
+                      />
+                    )}
                     <span>
                       {isLocked
                         ? "انضمام"
@@ -472,12 +454,12 @@ export default function ModuleLessons() {
                     </span>
                     {isOpening ? (
                       <Loader2 size={14} className="animate-spin sm:h-4 sm:w-4" />
-                    ) : (
+                    ) : !isLocked ? (
                       <ChevronLeft
                         size={14}
                         className="transition-transform group-hover:-translate-x-0.5 sm:h-4 sm:w-4"
                       />
-                    )}
+                    ) : null}
                   </div>
                 </button>
               );
