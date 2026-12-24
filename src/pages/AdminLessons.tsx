@@ -70,8 +70,7 @@ import {
   processLocalLessonImage,
 } from "../lib/lessonImage";
 import {
-  buildAccountingLessonPrompt,
-  buildTheoryLessonPrompt,
+  getLessonPromptByTrack,
   type LessonPromptTrack,
 } from "../lib/lessonPrompts";
 
@@ -181,10 +180,7 @@ export default function AdminLessons() {
   const [previewPromptTrack, setPreviewPromptTrack] = useState<LessonPromptTrack | null>(null);
 
   const handleCopyLessonPrompt = async (track: LessonPromptTrack) => {
-    const text =
-      track === "accounting"
-        ? buildAccountingLessonPrompt()
-        : buildTheoryLessonPrompt();
+    const text = getLessonPromptByTrack(track);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedPromptTrack(track);
@@ -1503,7 +1499,7 @@ export default function AdminLessons() {
                     برومتات توليد الدروس (على بياض — حط غير العنوان)
                   </h2>
                   <p className="mt-0.5 text-xs font-medium text-slate-700">
-                    برومت المحاسبة فيها الجداول والقيود والمحاكي الحسابي، وبرومت المواد النظرية واللغات نقية بلا محاسبة.
+                    برومت المحاسبة فيها الجداول والقيود والمحاكي الحسابي، وبرومت المواد النظرية واللغات نقية بلا محاسبة، وبرومت التمارين كتركّز على التصحيح خطوة بخطوة وتثبيت الفهم.
                   </p>
                 </div>
               </div>
@@ -1542,35 +1538,67 @@ export default function AdminLessons() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => void handleCopyLessonPrompt("exercises")}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-amber-700 whitespace-nowrap"
+                >
+                  {copiedPromptTrack === "exercises" ? (
+                    <CheckCircle2 size={14} />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                  <span>
+                    {copiedPromptTrack === "exercises"
+                      ? "تم نسخ برومت التمارين!"
+                      : "نسخ برومت التمارين والتصحيح"}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
-                    setPreviewPromptTrack((prev) =>
-                      prev === "accounting" ? "theory" : prev === "theory" ? null : "accounting"
-                    )
+                    setPreviewPromptTrack((prev) => (prev ? null : "exercises"))
                   }
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-blue-900 hover:bg-blue-100/60 whitespace-nowrap"
                 >
                   <Eye size={14} />
-                  <span>
-                    {previewPromptTrack === "accounting"
-                      ? "معاينة: النظري"
-                      : previewPromptTrack === "theory"
-                      ? "إخفاء المعاينة"
-                      : "معاينة البرومت"}
-                  </span>
+                  <span>{previewPromptTrack ? "إخفاء المعاينة" : "معاينة البرومت"}</span>
                 </button>
               </div>
               {previewPromptTrack && (
-                <textarea
-                  readOnly
-                  rows={10}
-                  dir="rtl"
-                  value={
-                    previewPromptTrack === "accounting"
-                      ? buildAccountingLessonPrompt()
-                      : buildTheoryLessonPrompt()
-                  }
-                  className="mt-3 w-full rounded-xl border border-blue-200 bg-white p-3 text-xs leading-6 text-slate-900"
-                />
+                <div className="mt-3 space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "accounting", label: "المحاسبة" },
+                        { id: "theory", label: "النظري / اللغات" },
+                        { id: "exercises", label: "التمارين والتصحيح" },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setPreviewPromptTrack(item.id)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                          previewPromptTrack === item.id
+                            ? item.id === "exercises"
+                              ? "border-amber-500 bg-amber-100 text-amber-900"
+                              : item.id === "theory"
+                              ? "border-emerald-500 bg-emerald-100 text-emerald-900"
+                              : "border-blue-500 bg-blue-100 text-blue-900"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    readOnly
+                    rows={10}
+                    dir="rtl"
+                    value={getLessonPromptByTrack(previewPromptTrack)}
+                    className="w-full rounded-xl border border-blue-200 bg-white p-3 text-xs leading-6 text-slate-900"
+                  />
+                </div>
               )}
             </section>
 
