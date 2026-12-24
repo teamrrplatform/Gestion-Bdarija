@@ -23,7 +23,20 @@ export interface ChatContent {
   };
   table?: { title?: string; headers: string[]; rows: string[][] };
   steps?: { title: string; items: string[] };
-  example?: { title: string; scenario: string; solution?: string };
+  example?: {
+    title: string;
+    scenario: string;
+    solution?: string;
+    solutionLabel?: string;
+  };
+  exerciseCard?: {
+    title: string;
+    context?: string;
+    givens?: string[];
+    table?: { title?: string; headers: string[]; rows: string[][] };
+    tasks?: string[];
+    hint?: string;
+  };
   important?: string;
   calculationMatrix?: {
     title: string;

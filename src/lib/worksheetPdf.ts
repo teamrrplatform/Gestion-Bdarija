@@ -3182,6 +3182,41 @@ export function lessonToWorksheet(lesson: LessonData): WorksheetData {
           solutionHint: m.example.solution || "",
         });
       }
+      if (m.exerciseCard) {
+        if (m.exerciseCard.table) {
+          blocks.push({
+            id: createWorksheetBlockId(),
+            type: "table",
+            title: m.exerciseCard.table.title || "معطيات التمرين",
+            headers: m.exerciseCard.table.headers,
+            rows: m.exerciseCard.table.rows,
+            dir: "ltr",
+          });
+        }
+        const promptSections: string[] = [];
+        if (m.exerciseCard.context) {
+          promptSections.push(m.exerciseCard.context);
+        }
+        if (m.exerciseCard.givens && m.exerciseCard.givens.length > 0) {
+          promptSections.push(
+            `المعطيات:\n${m.exerciseCard.givens.map((g) => `• ${g}`).join("\n")}`
+          );
+        }
+        if (m.exerciseCard.tasks && m.exerciseCard.tasks.length > 0) {
+          promptSections.push(
+            `المطلوب:\n${m.exerciseCard.tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`
+          );
+        }
+        blocks.push({
+          id: createWorksheetBlockId(),
+          type: "practice",
+          title: m.exerciseCard.title,
+          prompt: promptSections.join("\n\n"),
+          answerSpaceLines: 4,
+          spaceStyle: "lined",
+          solutionHint: m.exerciseCard.hint || "",
+        });
+      }
       if (m.vocab && m.vocab.length > 0) {
         blocks.push({
           id: createWorksheetBlockId(),

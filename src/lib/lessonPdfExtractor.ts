@@ -17,7 +17,7 @@ export interface ExtractedPdfData {
     steps: { label: string; value: string }[];
     finalResult: string;
   }[];
-  examples: { title: string; scenario: string; solution?: string }[];
+  examples: { title: string; scenario: string; solution?: string; solutionLabel?: string }[];
   importants: string[];
   traps: string[];
 }
@@ -64,6 +64,34 @@ export function extractLessonPdfData(lesson: LessonData): ExtractedPdfData {
       }
       if (m.example) {
         examples.push(m.example);
+      }
+      if (m.exerciseCard) {
+        if (m.exerciseCard.table) {
+          tables.push(m.exerciseCard.table);
+        }
+        const parts: string[] = [];
+        if (m.exerciseCard.context) {
+          parts.push(m.exerciseCard.context);
+        }
+        if (m.exerciseCard.givens && m.exerciseCard.givens.length > 0) {
+          parts.push(
+            `المعطيات:\n${m.exerciseCard.givens.map((g) => `• ${g}`).join("\n")}`
+          );
+        }
+        if (m.exerciseCard.tasks && m.exerciseCard.tasks.length > 0) {
+          parts.push(
+            `المطلوب:\n${m.exerciseCard.tasks.map((t, i) => `${i + 1}. ${t}`).join("\n")}`
+          );
+        }
+        if (parts.length > 0) {
+          examples.push({
+            title: m.exerciseCard.title,
+            scenario: parts.join("\n\n"),
+            ...(m.exerciseCard.hint
+              ? { solution: m.exerciseCard.hint, solutionLabel: "تلميح" }
+              : {}),
+          });
+        }
       }
       if (m.important) {
         importants.push(m.important);

@@ -215,11 +215,71 @@ export function normalizeChatContent(raw: unknown): ChatContent {
     const e = src.example as Record<string, unknown>;
     const scenario = toSafeText(e.scenario || e.text || e.description).trim();
     const solution = toSafeText(e.solution || e.answer).trim();
+    const solutionLabel = toSafeText(e.solutionLabel || e.label).trim();
     if (scenario) {
       content.example = {
         title: toSafeText(e.title).trim() || "مثال تطبيقي",
         scenario,
         ...(solution ? { solution } : {}),
+        ...(solutionLabel ? { solutionLabel } : {}),
+      };
+    }
+  }
+
+  if (
+    src.exerciseCard &&
+    typeof src.exerciseCard === "object" &&
+    !Array.isArray(src.exerciseCard)
+  ) {
+    const ec = src.exerciseCard as Record<string, unknown>;
+    const toLineArray = (val: unknown): string[] => {
+      if (Array.isArray(val)) {
+        return val
+          .map(toSafeText)
+          .flatMap((line) => line.split(/\r?\n+/))
+          .map((s) => s.replace(/^[-•*]\s*/, "").trim())
+          .filter(Boolean);
+      }
+      const single = toSafeText(val).trim();
+      if (!single) return [];
+      return single
+        .split(/\r?\n+/)
+        .map((s) => s.replace(/^[-•*]\s*/, "").trim())
+        .filter(Boolean);
+    };
+
+    const context = toSafeText(ec.context || ec.scenario || ec.statement).trim();
+    const givens = toLineArray(ec.givens ?? ec.data ?? ec.données ?? ec.donnees);
+    const tasks = toLineArray(ec.tasks ?? ec.questions ?? ec.required ?? ec.demande);
+    const hint = toSafeText(ec.hint || ec.note).trim();
+
+    let table: { title?: string; headers: string[]; rows: string[][] } | undefined;
+    if (ec.table && typeof ec.table === "object" && !Array.isArray(ec.table)) {
+      const t = ec.table as Record<string, unknown>;
+      if (Array.isArray(t.headers) && Array.isArray(t.rows)) {
+        const headers = t.headers.map(toSafeText);
+        const rows = t.rows
+          .filter((row): row is unknown[] => Array.isArray(row))
+          .map((row) => row.map(toSafeText));
+        if (headers.length > 0 && rows.length > 0) {
+          const tableTitle = toSafeText(t.title).trim();
+          table = {
+            ...(tableTitle ? { title: tableTitle } : {}),
+            headers,
+            rows,
+          };
+        }
+      }
+    }
+
+    if (context || givens.length > 0 || tasks.length > 0 || table) {
+      content.exerciseCard = {
+        title: toSafeText(ec.title).trim() || "معطيات التمرين",
+        ...(context ? { context } : {}),
+        ...(givens.length > 0 ? { givens } : {}),
+        ...(table ? { table } : {}),
+        ...(tasks.length > 0 ? { tasks } : {}),
+        ...(hint ? { hint } : {}),
       };
     }
   }

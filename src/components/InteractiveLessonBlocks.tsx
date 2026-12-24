@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
+  ClipboardList,
   Eye,
   Lightbulb,
   RotateCcw,
@@ -927,6 +928,158 @@ export function FindErrorBlock({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+export function ExerciseCardBlock({
+  data,
+}: {
+  data: NonNullable<ChatContent["exerciseCard"]>;
+}) {
+  const [showHint, setShowHint] = useState(false);
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-teal-300 bg-white text-center shadow-2xs">
+      {/* Header */}
+      <div className="flex items-center justify-center gap-2 border-b border-teal-200 bg-teal-50/90 px-4 py-2.5">
+        <ClipboardList size={16} className="shrink-0 text-teal-700" aria-hidden="true" />
+        <p dir="auto" className="text-center text-[13.5px] font-extrabold text-teal-950">
+          {data.title}
+        </p>
+      </div>
+
+      <div className="divide-y divide-slate-100">
+        {/* Context */}
+        {data.context && (
+          <div className="px-4 py-3">
+            {(data.givens?.length || data.tasks?.length || data.table) && (
+              <p className="mb-1 text-[11px] font-extrabold text-slate-500">
+                السياق
+              </p>
+            )}
+            <p
+              dir="auto"
+              className="whitespace-pre-line text-center text-[13px] font-semibold leading-6 text-slate-900"
+            >
+              <BidiText text={data.context} />
+            </p>
+          </div>
+        )}
+
+        {/* Givens */}
+        {data.givens && data.givens.length > 0 && (
+          <div className="bg-slate-50/60 px-4 py-3">
+            <p className="mb-2 text-[11px] font-extrabold text-teal-800">
+              المعطيات
+            </p>
+            <ul className="space-y-1.5">
+              {data.givens.map((item, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-center text-[13px] font-semibold leading-6 text-slate-900"
+                >
+                  <span dir="auto" className="whitespace-pre-line">
+                    <BidiText text={item} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Optional structured table */}
+        {data.table && data.table.headers.length > 0 && data.table.rows.length > 0 && (
+          <div className="px-3.5 py-3">
+            {data.table.title && (
+              <p
+                dir="auto"
+                className="mb-2 text-center text-[11px] font-extrabold text-slate-600"
+              >
+                {data.table.title}
+              </p>
+            )}
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[260px] border-collapse text-xs">
+                <thead className="bg-slate-100 text-slate-900">
+                  <tr>
+                    {data.table.headers.map((header, i) => (
+                      <th
+                        key={i}
+                        dir="auto"
+                        className="border-b border-slate-200 px-3 py-2 text-center font-extrabold"
+                      >
+                        <BidiText text={header} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {data.table.rows.map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-slate-50/70">
+                      {row.map((cell, cIdx) => (
+                        <td
+                          key={cIdx}
+                          dir="auto"
+                          className="px-3 py-2 text-center font-semibold text-slate-800"
+                        >
+                          <BidiText text={cell} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Tasks / Required questions */}
+        {data.tasks && data.tasks.length > 0 && (
+          <div className="bg-amber-50/70 px-4 py-3">
+            <p className="mb-2 text-[11px] font-extrabold text-amber-900">
+              المطلوب
+            </p>
+            <ol className="space-y-1.5">
+              {data.tasks.map((task, idx) => (
+                <li
+                  key={idx}
+                  className="flex flex-col items-center gap-1 rounded-lg border border-amber-200/90 bg-white px-3 py-2 text-center text-[13px] font-bold leading-6 text-slate-950 sm:flex-row sm:justify-center sm:gap-2"
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-600 font-mono-num text-[11px] font-black text-white">
+                    {idx + 1}
+                  </span>
+                  <span dir="auto" className="whitespace-pre-line">
+                    <BidiText text={task} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {/* Optional collapsible hint */}
+        {data.hint && (
+          <div className="px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setShowHint((prev) => !prev)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100"
+            >
+              <Lightbulb size={13} className="shrink-0 text-amber-700" aria-hidden="true" />
+              <span>{showHint ? "إخفاء التلميح" : "عرض التلميح"}</span>
+            </button>
+            {showHint && (
+              <p
+                dir="auto"
+                className="mt-2 whitespace-pre-line rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-center text-xs font-semibold leading-6 text-amber-950"
+              >
+                <BidiText text={data.hint} />
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

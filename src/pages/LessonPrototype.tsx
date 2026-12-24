@@ -14,6 +14,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ClipboardList,
   Code2,
   Copy,
   Download,
@@ -36,6 +37,7 @@ import SubscribeInviteCard from "../components/SubscribeInviteCard";
 import {
   CalculatorBlock,
   ClassificationBlock,
+  ExerciseCardBlock,
   FindErrorBlock,
   InteractiveMatchingBlock,
   JournalEntryBlock,
@@ -151,6 +153,7 @@ function getNodeStageMeta(node: ChatNode, idx: number): {
   const hasPractice = node.messages.some((m) =>
     Boolean(
       m.example ||
+        m.exerciseCard ||
         m.calculationMatrix ||
         m.fillBlanks ||
         m.matching ||
@@ -175,6 +178,10 @@ function getNodeStageMeta(node: ChatNode, idx: number): {
 
   let rawTitle = "";
   for (const m of node.messages) {
+    if (m.exerciseCard?.title) {
+      rawTitle = m.exerciseCard.title;
+      break;
+    }
     if (m.formula?.title) {
       rawTitle = m.formula.title;
       break;
@@ -301,6 +308,7 @@ export default function LessonPrototype() {
     url: string;
     caption?: string;
   } | null>(null);
+  const [showExerciseRefModal, setShowExerciseRefModal] = useState(false);
 
   // PDF & JSON Editor states
   const [isDownloading, setIsDownloading] = useState(false);
@@ -330,6 +338,21 @@ export default function LessonPrototype() {
     [lesson.nodes]
   );
 
+  // Most recent exerciseCard introduced BEFORE the current node so students can
+  // inspect givens anytime without repeating the full prompt inside every question.
+  const activeExerciseCard = useMemo(() => {
+    for (let i = currentNodeIdx - 1; i >= 0; i--) {
+      const node = lesson.nodes[i];
+      if (!node) continue;
+      for (const msg of node.messages) {
+        if (msg.exerciseCard) {
+          return msg.exerciseCard;
+        }
+      }
+    }
+    return null;
+  }, [lesson.nodes, currentNodeIdx]);
+
   const whatsappGroupUrl = useMemo(
     () =>
       buildWhatsAppSubscribeUrl(platformSettings, {
@@ -346,15 +369,16 @@ export default function LessonPrototype() {
   }, [chatHistory.length, aiStatus, showChoices]);
 
   useEffect(() => {
-    if (!lightboxImage) return;
+    if (!lightboxImage && !showExerciseRefModal) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setLightboxImage(null);
+        setShowExerciseRefModal(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxImage]);
+  }, [lightboxImage, showExerciseRefModal]);
 
   const resolveNextNodeIndex = (fallbackIndex: number, selectedChoice?: ChatChoice) => {
     if (selectedChoice?.nextNodeId) {
@@ -632,7 +656,13 @@ export default function LessonPrototype() {
       setAiStatus("typing");
       const textLen = (msg.darija?.length || 0) + (msg.fr?.length || 0);
       const hasRichBlock = Boolean(
-        msg.table || msg.comparison || msg.vocab || msg.example || msg.steps || msg.imageUrl
+        msg.table ||
+          msg.comparison ||
+          msg.vocab ||
+          msg.example ||
+          msg.exerciseCard ||
+          msg.steps ||
+          msg.imageUrl
       );
       const delay = hasRichBlock ? 750 : Math.min(Math.max(450, textLen * 9), 1200);
 
@@ -1023,7 +1053,7 @@ export default function LessonPrototype() {
           <div className="rounded-xl border border-blue-300/90 bg-white px-3.5 py-2.5 text-center shadow-2xs">
             <p
               dir="auto"
-              className="text-center text-[15px] font-extrabold leading-7 tracking-[-0.01em] text-blue-950 sm:text-base"
+              className="whitespace-pre-line text-center text-[15px] font-extrabold leading-7 tracking-[-0.01em] text-blue-950 sm:text-base"
             >
               <BidiText text={content.fr} />
             </p>
@@ -1033,7 +1063,7 @@ export default function LessonPrototype() {
         {content.darija && (
           <p
             dir="auto"
-            className="text-center text-[14px] font-semibold leading-[1.85] text-slate-900 sm:text-[14.5px]"
+            className="whitespace-pre-line text-center text-[14px] font-semibold leading-[1.85] text-slate-900 sm:text-[14.5px]"
           >
             <BidiText text={content.darija} />
           </p>
@@ -1340,24 +1370,42 @@ export default function LessonPrototype() {
           </div>
         )}
 
-        {content.example && (
-          <div className="rounded-xl border border-emerald-300 bg-emerald-100/80 p-4 text-center">
-            <p dir="auto" className="text-center text-[13px] font-extrabold text-emerald-950">
-              {content.example.title}
-            </p>
-            <p dir="auto" className="mt-1.5 text-center text-[13px] font-semibold leading-6 text-slate-950">
-              <BidiText text={content.example.scenario} />
-            </p>
-            {content.example.solution && (
+        {content.exerciseCard && <ExerciseCardBlock data={content.exerciseCard} />}
+
+        {content.example && (() => {
+          const rawSolution = content.example.solution?.trim() || "";
+          const hasExplicitPrefix = /^(?:المطلوب|الحل|التصحيح|النتيجة)\s*[:：]/.test(
+            rawSolution
+          );
+          const prefixLabel = content.example.solutionLabel?.trim()
+            ? `${content.example.solutionLabel.trim()}: `
+            : hasExplicitPrefix
+            ? ""
+            : "الحل: ";
+
+          return (
+            <div className="rounded-xl border border-emerald-300 bg-emerald-100/80 p-4 text-center">
+              <p dir="auto" className="text-center text-[13px] font-extrabold text-emerald-950">
+                {content.example.title}
+              </p>
               <p
                 dir="auto"
-                className="mt-2.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-center text-[13px] font-bold leading-6 text-emerald-950"
+                className="mt-1.5 whitespace-pre-line text-center text-[13px] font-semibold leading-6 text-slate-950"
               >
-                الحل: <BidiText text={content.example.solution} />
+                <BidiText text={content.example.scenario} />
               </p>
-            )}
-          </div>
-        )}
+              {rawSolution && (
+                <p
+                  dir="auto"
+                  className="mt-2.5 whitespace-pre-line rounded-lg border border-emerald-300 bg-white px-3 py-2 text-center text-[13px] font-bold leading-6 text-emerald-950"
+                >
+                  {prefixLabel}
+                  <BidiText text={rawSolution} />
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {content.important && (
           <div className="rounded-xl border border-amber-300 bg-amber-100/85 p-3.5 text-center text-[13px] text-amber-950">
@@ -2186,6 +2234,21 @@ export default function LessonPrototype() {
 
           {/* Sticky Bottom Action Area */}
           <div className="shrink-0 border-t border-slate-200 bg-slate-50 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
+            {!isEnded && activeExerciseCard && (
+              <div className="mb-2.5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowExerciseRefModal(true)}
+                  className="inline-flex min-h-[34px] max-w-full items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1 text-xs font-extrabold text-teal-900 transition-colors hover:bg-teal-100"
+                >
+                  <ClipboardList size={14} className="shrink-0 text-teal-700" aria-hidden="true" />
+                  <span className="truncate">
+                    شوف المعطيات
+                    {activeExerciseCard.title ? ` — ${activeExerciseCard.title}` : ""}
+                  </span>
+                </button>
+              </div>
+            )}
             {isEnded ? (
               <div className="space-y-2.5">
                 <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4">
@@ -2457,6 +2520,40 @@ export default function LessonPrototype() {
                 referrerPolicy="no-referrer"
                 className="max-h-[78dvh] w-auto max-w-full rounded-lg object-contain"
               />
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Exercise Reference Modal ("شوف المعطيات") */}
+      {showExerciseRefModal && activeExerciseCard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="معطيات التمرين"
+          onClick={() => setShowExerciseRefModal(false)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-4"
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2 text-teal-950">
+                <ClipboardList size={17} className="shrink-0 text-teal-700" aria-hidden="true" />
+                <p className="truncate text-sm font-extrabold">مرجع المعطيات</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExerciseRefModal(false)}
+                aria-label="إغلاق المعطيات"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3.5 sm:p-5">
+              <ExerciseCardBlock data={activeExerciseCard} />
             </div>
           </div>
         </div>

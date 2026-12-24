@@ -536,13 +536,13 @@ function buildSectionBlocksHtml(
               </tr>
             </table>
             <div style="padding: 10px 13px;">
-              <div dir="rtl" style="font-size: 12px; line-height: 1.75; color: #334155; text-align: right;">
+              <div dir="rtl" style="font-size: 12px; line-height: 1.75; color: #334155; text-align: right; white-space: pre-line;">
                 ${formatText(ex.scenario)}
               </div>
               ${
                 ex.solution
-                  ? `<div dir="rtl" style="margin-top: 8px; border-radius: 5px; border: 1px solid #a7f3d0; background-color: #f0fdf4; padding: 8px 11px; font-size: 12px; font-weight: 700; line-height: 1.7; color: #065f46; text-align: right;">
-                      الحل: ${formatText(ex.solution)}
+                  ? `<div dir="rtl" style="margin-top: 8px; border-radius: 5px; border: 1px solid #a7f3d0; background-color: #f0fdf4; padding: 8px 11px; font-size: 12px; font-weight: 700; line-height: 1.7; color: #065f46; text-align: right; white-space: pre-line;">
+                      ${ex.solutionLabel ? `${escapeHtml(ex.solutionLabel)}: ` : /^(?:المطلوب|الحل|التصحيح|النتيجة|تلميح)\s*[:：]/.test(ex.solution.trim()) ? "" : "الحل: "}${formatText(ex.solution)}
                     </div>`
                   : ""
               }
