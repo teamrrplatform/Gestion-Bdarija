@@ -2239,12 +2239,12 @@ export default function LessonPrototype() {
                 <button
                   type="button"
                   onClick={() => setShowExerciseRefModal(true)}
-                  className="inline-flex min-h-[34px] max-w-full items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1 text-xs font-extrabold text-teal-900 transition-colors hover:bg-teal-100"
+                  className="inline-flex min-h-[34px] max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 shadow-2xs transition-colors hover:border-blue-200 hover:bg-blue-50/70 hover:text-blue-800"
                 >
-                  <ClipboardList size={14} className="shrink-0 text-teal-700" aria-hidden="true" />
+                  <ClipboardList size={13} className="shrink-0 text-blue-600/80" aria-hidden="true" />
                   <span className="truncate">
                     شوف المعطيات
-                    {activeExerciseCard.title ? ` — ${activeExerciseCard.title}` : ""}
+                    {activeExerciseCard.title ? ` · ${activeExerciseCard.title}` : ""}
                   </span>
                 </button>
               </div>
@@ -2536,18 +2536,18 @@ export default function LessonPrototype() {
           <div
             dir="rtl"
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-2xl"
+            className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2 text-teal-950">
-                <ClipboardList size={17} className="shrink-0 text-teal-700" aria-hidden="true" />
-                <p className="truncate text-sm font-extrabold">مرجع المعطيات</p>
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2 text-slate-900">
+                <ClipboardList size={16} className="shrink-0 text-blue-600/80" aria-hidden="true" />
+                <p className="truncate text-sm font-extrabold">رجع للمعطيات</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowExerciseRefModal(false)}
                 aria-label="إغلاق المعطيات"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X size={16} />
               </button>
